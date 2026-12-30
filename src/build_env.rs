@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, read_to_string};
 use std::os::unix::fs::{MetadataExt as _, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, mpsc};
+use std::thread;
 
 use anyhow::{Context as _, Result, bail};
 use nanoserde::DeJson;
@@ -120,11 +122,14 @@ pub fn run(args: Args) -> Result<()> {
 
     let base = Path::new(&args.outputs.out).join(args.extra_prefix.trim_start_matches('/'));
     fs::create_dir_all(&base)?;
-    let ctx = Ctx {
-        args: &args,
-        forced,
-    };
-    let nr_links = ctx.merge("", &base, &d.roots)?;
+    let nr_links = create_links(|links| {
+        let ctx = Ctx {
+            args: &args,
+            forced,
+            links,
+        };
+        ctx.merge("", &base, &d.roots)
+    })?;
     // Create the pathsToLink that no package provides.
     for p in &args.paths_to_link {
         fs::create_dir_all(base.join(p.trim_start_matches('/')))?;
@@ -141,9 +146,42 @@ pub fn run(args: Args) -> Result<()> {
     Ok(())
 }
 
+/// The symlinks of one output directory: (target, path)
+type Links = Vec<(PathBuf, PathBuf)>;
+
+/// Threads creating symlinks. More don't help: often most of the links are in one directory
+/// (share/man/man3), which the kernel locks for each. Nor does io_uring, for the same reason.
+const LINKERS: usize = 2;
+
+/// Run `merge`, creating the symlinks it sends in other threads meanwhile: that's where most of the
+/// time goes. Everything else, e.g. which collision is reported, happens in one thread, in order.
+fn create_links(merge: impl FnOnce(mpsc::Sender<Links>) -> Result<u32>) -> Result<u32> {
+    let (sender, receiver) = mpsc::channel::<Links>();
+    let receiver = Mutex::new(receiver);
+    let link_all = || -> Result<()> {
+        loop {
+            // (Its own statement, so that the lock is released before creating the links)
+            let links = receiver.lock().unwrap().recv();
+            let Ok(links) = links else { return Ok(()) };
+            for (target, out) in links {
+                symlink(&target, &out).with_context(|| format!("cannot create {out:?}"))?;
+            }
+        }
+    };
+    thread::scope(|scope| {
+        let linkers: Vec<_> = (0..LINKERS).map(|_| scope.spawn(link_all)).collect();
+        let merged = merge(sender);
+        for linker in linkers {
+            linker.join().unwrap()?;
+        }
+        merged
+    })
+}
+
 struct Ctx<'a> {
     args: &'a Args,
     forced: BTreeSet<String>,
+    links: mpsc::Sender<Links>,
 }
 
 /// What a relative path ends up as, while folding its contributions.
@@ -189,6 +227,7 @@ impl Ctx<'_> {
         }
 
         let mut nr_links = 0;
+        let mut links = vec![];
         for (name, contributions) in children {
             let child_rel = format!("{rel}/{name}");
             let out = out_dir.join(&name);
@@ -202,8 +241,7 @@ impl Ctx<'_> {
                         );
                     }
                     // (Everything outside pathsToLink is skipped or a forced directory.)
-                    symlink(&root.path, &out)?;
-                    nr_links += 1;
+                    links.push((root.path, out));
                 }
                 Node::Dir(roots) => {
                     fs::create_dir_all(&out)?;
@@ -211,6 +249,8 @@ impl Ctx<'_> {
                 }
             }
         }
+        nr_links += links.len() as u32;
+        self.links.send(links)?;
         Ok(nr_links)
     }
 

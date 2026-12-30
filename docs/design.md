@@ -189,6 +189,14 @@ existed, but `builder.pl` links a directory whole if both packages' paths resolv
 differences are, and what makes the current version faster: it creates ~1400 fewer entries (894
 → 214 `mkdir`s).
 
+Most of its time goes into the kernel creating links, ~6 µs each. Two threads create them while
+another reads the packages and decides, in order, what to link: 112 instead of 145 ms in the
+sandbox for a desktop with 20,000 entries (in a build of ~0.8 s, which varies by more). More
+threads don't help, because half of the links are in `share/man/man3`, and the kernel locks a
+directory for each new entry. Tried without a gain: reading directories in several threads,
+`symlinkat` relative to an open directory, and io_uring (works in the sandbox, but the kernel hands
+each `symlinkat` to a worker thread, where they wait for the same lock: twice as slow in one directory).
+
 Linking is only part of `system.path`'s build. Of ~630 ms for the `desktop` configuration
 (`nix-store --realise`, timestamps inside the builder), ~120 ms pass before the builder starts
 (the daemon, the sandbox with ~1800 input paths), 40 ms in stdenv's setup, 76 ms linking, 231 ms
