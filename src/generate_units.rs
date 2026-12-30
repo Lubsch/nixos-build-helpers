@@ -77,7 +77,9 @@ pub fn run(args: Args, out: &Path) -> Result<()> {
         if meta.is_symlink() && !read_link(&p)?.starts_with("..") {
             copy_no_deref(&p, &out_p)?;
         } else if meta.is_symlink() {
-            symlink(p.canonicalize()?, out_p)?; // ln -s "$(readlink -f "$fn")"
+            // ln -s "$(readlink -f "$fn")" $out/, so with the name of the target
+            let target = p.canonicalize()?;
+            symlink(&target, out.join(file_name(&target)?))?;
         } else {
             symlink(&p, out_p)?;
         }

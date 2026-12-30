@@ -43,9 +43,10 @@ cover them. Their guarantee is that the system ends up in the same state, except
 | | on chosen cases | on random cases |
 |---|---|---|
 | 1, `buildEnv` | `build-env`, `featureful-*` | `build-env-fuzz`: package trees, against `builder.pl` |
+| 1, units | `units`: a made-up systemd package, `featureful-*` | `generated-*` |
 | 1, `install-info`, `update-mime-database` | `install-info`, `update-mime-database`: the files of a system | the same checks: generated files |
-| 1, /etc, its image, units, toplevel | `featureful-*`, `minimal-*`, `fix-dependencies` | `generated-*`, `nix run .#generated`: configurations |
-| 2 | `build-env` | `build-env-fuzz`; the others only for input nixpkgs accepts |
+| 1, /etc, its image, toplevel | `featureful-*`, `minimal-*`, `fix-dependencies` | `generated-*`, `nix run .#generated`: configurations |
+| 2 | `build-env`, `units` | `build-env-fuzz`; the others only for input nixpkgs accepts |
 | 3 | `tests.matrix`: every combination on one configuration | `nix run .#generated`: any 96 seeds in a row have every combination, each on another configuration |
 | 4 | `install-info`, `update-mime-database`: must not fall back on real files | the same: must fall back rather than differ |
 | 5 | `fallback`; `upstream` finds unknown code in this flake's nixpkgs | |

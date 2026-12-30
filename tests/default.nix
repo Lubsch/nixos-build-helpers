@@ -292,6 +292,21 @@ let
     minimal-overlay-all = mkTest "minimal" true (all // { etcOverlay = true; });
     fix-dependencies = fixDependencies;
     build-env = pkgs.callPackage ./build-env.nix { inherit fixtures compare; };
+    units =
+      let
+        system =
+          systemdUnits:
+          (mkSystem {
+            config = configs.minimal;
+            overlay = false;
+            options = { inherit systemdUnits; };
+          });
+      in
+      pkgs.callPackage ./units.nix {
+        inherit compare;
+        reference = system false;
+        ours = system true;
+      };
     # The same on random package trees, in 4 processes
     build-env-fuzz = pkgs.runCommand "test-build-env-fuzz" { } ''
       for seed in 1 2 3 4; do
