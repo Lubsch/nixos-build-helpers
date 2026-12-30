@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result, anyhow};
 use nanoserde::DeJson;
@@ -10,11 +11,13 @@ mod generate_units;
 mod ghash;
 mod install_info;
 mod mime_xml;
+mod sha256;
+mod systemd_boot;
 mod update_mime_database;
 
-const COMMANDS: &str = "Commands: build-composefs-dump, build-etc, generate-units, build-env, install-info, update-mime-database";
+const COMMANDS: &str = "Commands: build-composefs-dump, build-etc, generate-units, build-env, install-info, update-mime-database, systemd-boot";
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let command = std::env::args()
         .nth(1)
         .with_context(|| anyhow!("Missing command argument\n{COMMANDS}"))?;
@@ -26,8 +29,10 @@ fn main() -> Result<()> {
         "build-env" => build_env::run(read_attrs()?),
         "install-info" => install_info::run(std::env::args_os().skip(2).collect()),
         "update-mime-database" => update_mime_database::run(std::env::args_os().skip(2).collect()),
+        "systemd-boot" => return systemd_boot::run(std::env::args_os().skip(2).collect()),
         _ => Err(anyhow!("unknown command: \"{command}\"\n{COMMANDS}")),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Read the derivation's attributes (`__structuredAttrs = true`).

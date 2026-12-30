@@ -1,14 +1,15 @@
-# systemdBoot: the patched installer writes the same ESP as upstream's, and starts bootctl only
-# when needed. The VM boots without a boot loader; the ESP is an extra disk, which bootctl accepts
+# systemdBoot: our installer writes the same ESP as upstream's, and starts bootctl only when needed. The VM boots without a boot loader; the ESP is an extra disk, which bootctl accepts
 # as one with SYSTEMD_RELAX_ESP_CHECKS (no partition table), and EFI variables aren't touched.
 {
+  lib,
+  pkgs,
   testers,
   module ? ../module.nix,
 }:
 testers.runNixOSTest {
   name = "nixos-build-helpers-systemd-boot";
   nodes.machine =
-    { config, ... }:
+    { config, pkgs, ... }:
     {
       imports = [ module ];
       nixosBuildHelpers.systemdBoot = true;
@@ -16,6 +17,9 @@ testers.runNixOSTest {
       boot.loader.systemd-boot.enable = true;
       boot.loader.efi.canTouchEfiVariables = false;
       virtualisation.emptyDiskImages = [ 64 ];
+      # For the random histories
+      virtualisation.cores = 4;
+      environment.systemPackages = [ pkgs.python3 ];
       environment.etc."nbh-upstream-installer".source = config.system.build.upstreamInstallBootLoader;
       environment.etc."nbh-installer".source = config.system.build.installBootLoader;
     };
@@ -38,6 +42,8 @@ testers.runNixOSTest {
 
     install("/etc/nbh-upstream-installer")
     theirs = esp()
+    # Installing it, ours recorded that the boot loader is this systemd's
+    machine.succeed("rm /boot/loader/.nixos-bootctl-update")
     out = install("/etc/nbh-installer")
     assert "same boot loader version" in out, f"bootctl didn't run without the marker:\n{out}"
     assert esp() == theirs, f"{esp()}\nvs. upstream's:\n{theirs}"
@@ -56,5 +62,8 @@ testers.runNixOSTest {
     machine.succeed("umount /boot")
     out = machine.fail(f"{env} /etc/nbh-installer {system} 2>&1")
     assert "is not a mounted partition" in out, out
+
+    # Random generations, settings and boot partitions, with and without XBOOTLDR
+    print(machine.succeed("python3 ${./systemd-boot-fuzz.py} ${pkgs.path + "/nixos/modules/system/boot/loader/systemd-boot/systemd-boot-builder.py"} ${pkgs.nix} ${lib.getExe (pkgs.callPackage ../package.nix { })} 24"))
   '';
 }

@@ -63,7 +63,7 @@ These make the switch itself faster, and change its behaviour in small ways. Rea
 | option | |
 |---|---|
 | `switchToConfiguration` | waits less for systemd, and doesn't reload systemd or user managers that nothing changed for |
-| `systemdBoot` | a systemd-boot installer that starts fewer processes |
+| `systemdBoot` | a systemd-boot installer in Rust, which runs nixpkgs' for what is rare (e.g. updating the boot loader) |
 | `wrappers` | keeps the setuid wrappers when they didn't change |
 
 ## Which nixpkgs

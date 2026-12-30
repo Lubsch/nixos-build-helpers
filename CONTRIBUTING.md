@@ -53,9 +53,12 @@ see whether a test notices something, break the builder on purpose.
   With `switchToConfiguration`, a user manager (a lingering user) must neither be reexecuted nor
   reloaded by a switch that changes only system units, and reloaded by one changing a user unit
   or only adding a package with a user unit (which it must know afterwards).
+  `tests/vm-reload.nix` checks when a switch reloads systemd, and that a reload after it changes
+  nothing.
   `tests/systemd-boot.nix` installs systemd-boot to an extra disk with upstream's installer and
   ours and compares the ESPs, checks that bootctl is skipped only with the marker, and that an
-  unmounted ESP still fails.
+  unmounted ESP still fails. Then it runs `tests/systemd-boot-fuzz.py`, which also runs without a VM
+  (`unshare -Urm`, see its docstring), e.g. with another version of upstream's builder.
 
 ## Updating nixpkgs
 
@@ -116,7 +119,7 @@ What can fail, and what to do:
   (the port must not run update-mime-database for real package files: it fails then).
 - **A check of the shape of nixpkgs' code** (`upstreamChecks` in `modules/common.nix`: buildEnv's
   build command, the etc activation commands, the wrappers script) or **a patch that doesn't
-  apply** (`patches/switch-to-configuration.patch`, `patches/systemd-boot-builder.patch`): adapt
+  apply** (`patches/switch-to-configuration.patch`): adapt
   the module, or rebase the patch onto the new file. A hunk that can't apply to every supported
   version goes into a file per version (`patches/switch-to-configuration-fragment-paths-*.patch`,
   selected in `modules/switch-to-configuration.nix`). The VM tests and `tests/systemd-boot.nix`
