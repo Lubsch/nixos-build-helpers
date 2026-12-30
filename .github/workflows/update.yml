@@ -1,0 +1,138 @@
+# Every day: check the newest nixpkgs of the stable release and of nixos-unstable.
+# - The stable one passes: a pull request with the new flake.lock.
+# - A check fails, or a channel has a version of nixpkgs' code that upstream-code.nix doesn't list: an
+#   issue. Hashes are never added automatically: someone has to review the change.
+name: Update nixpkgs
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-nixpkgs
+
+env:
+  BRANCH: update-nixpkgs
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the branch
+    outputs:
+      changed: ${{ steps.lock.outputs.changed }}
+      version: ${{ steps.lock.outputs.version }}
+      unstable: ${{ steps.lock.outputs.unstable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - id: lock
+        run: |
+          # Stay on the release that's locked: `nix flake update` would take the registry's nixpkgs.
+          version() { nix eval --raw --impure --expr "(builtins.getFlake (toString ./.)).inputs.nixpkgs.lib.$1"; }
+          release=$(version trivial.release)
+          nix flake lock --override-input nixpkgs "https://channels.nixos.org/nixos-$release/nixexprs.tar.xz"
+          unstable=$(git ls-remote https://github.com/NixOS/nixpkgs refs/heads/nixos-unstable | cut -f1)
+          [[ $unstable =~ ^[0-9a-f]{40}$ ]]
+          echo "unstable=$unstable" >> "$GITHUB_OUTPUT"
+          if git diff --quiet flake.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          echo "version=$(version version)" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "bump nixpkgs" flake.lock
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  stable:
+    needs: lock
+    if: needs.lock.outputs.changed == 'true'
+    uses: ./.github/workflows/check.yml
+    with:
+      ref: update-nixpkgs
+
+  unstable:
+    needs: lock
+    uses: ./.github/workflows/check.yml
+    with:
+      nixpkgs: github:NixOS/nixpkgs/${{ needs.lock.outputs.unstable }}
+
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      report: ${{ steps.versions.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - id: versions
+        run: |
+          status=0
+          python3 -u tests/channel-versions.py --cache "$RUNNER_TEMP/channels" > report.txt || status=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < report.txt
+          end="end-$(openssl rand -hex 8)"
+          { echo "report<<$end"; cat report.txt; echo "$end"; } >> "$GITHUB_OUTPUT"
+          exit $status
+
+  report:
+    needs: [lock, stable, unstable, versions]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: A nixpkgs update needs attention
+    steps:
+      - name: Pull request
+        if: needs.stable.result == 'success'
+        run: |
+          body="Every check passes with nixpkgs $VERSION: $RUN_URL"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -n $number ]]; then
+            gh pr edit "$number" --title "bump nixpkgs to $VERSION" --body "$body"
+          else
+            gh pr create --head "$BRANCH" --base "$BASE" --title "bump nixpkgs to $VERSION" --body "$body"
+          fi
+        env:
+          VERSION: ${{ needs.lock.outputs.version }}
+          BASE: ${{ github.event.repository.default_branch }}
+      - name: Issue
+        if: ${{ !cancelled() }}
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [[ $RESULTS != *failure* ]]; then
+            # Everything ran and passed: what the issue was about is done
+            [[ -z $number || $RESULTS == *cancelled* ]] || gh issue close "$number" --comment "Everything passes again: $RUN_URL"
+            exit
+          fi
+          {
+            echo "| | |"
+            echo "|---|---|"
+            for r in $RESULTS; do echo "| ${r%%=*} | ${r#*=} |"; done
+            printf '\n%s\n\n' "The failed checks are in $RUN_URL. What to do: CONTRIBUTING.md, \"Updating nixpkgs\"."
+            printf '%s\n%s\n%s\n' '```' "$REPORT" '```'
+          } > body.md
+          if [[ -n $number ]]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi
+        env:
+          RESULTS: >-
+            lock=${{ needs.lock.result }}
+            stable=${{ needs.stable.result }}
+            unstable=${{ needs.unstable.result }}
+            versions=${{ needs.versions.result }}
+          REPORT: ${{ needs.versions.outputs.report }}

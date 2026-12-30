@@ -70,6 +70,19 @@ nix run .#generated                 # random configurations, every combination o
 nix run .#bench -- rebuild          # nothing got slower
 ```
 
+[`update.yml`](.github/workflows/update.yml) does this every day in CI, for the newest nixpkgs of the
+locked release and for `nixos-unstable`. If everything passes, it opens a pull request with the new
+`flake.lock`, otherwise an issue. It never adds hashes. (`nix flake update` takes nixpkgs from your
+flake registry, CI from the channel of the release that's locked.)
+
+Users may be on any release of a supported channel, not only the newest:
+
+```sh
+nix run .#channel-versions          # which versions the channels had that upstream-code.nix doesn't list
+```
+
+It prints the first release with each, to test as below before adding the hash.
+
 To test against another nixpkgs without updating the lock, e.g. the one a system follows:
 `nix flake check -L --override-input nixpkgs github:NixOS/nixpkgs/<rev>`. The comparisons with
 nixpkgs' tools (install-info, update-mime-database, stdenv's setup) then use that nixpkgs' tools.

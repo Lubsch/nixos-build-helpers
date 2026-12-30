@@ -1,0 +1,55 @@
+# Every check of the flake, and random configurations. Also called by update.yml.
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The branch to check
+        type: string
+        default: ""
+      nixpkgs:
+        description: A nixpkgs to check instead of the locked one
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: .github/run-checks.sh ${NIXPKGS:+--override-input nixpkgs "$NIXPKGS"}
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 6
+          NIXPKGS: ${{ inputs.nixpkgs }}
+
+  # Other seeds in every run
+  generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: python3 -u tests/generated.py --from $((RUN * 12 % 9900)) --count 12 --jobs 2 ${NIXPKGS:+--nixpkgs "$NIXPKGS"}
+        env:
+          RUN: ${{ github.run_number }}
+          NIXPKGS: ${{ inputs.nixpkgs }}
