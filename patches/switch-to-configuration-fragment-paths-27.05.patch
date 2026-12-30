@@ -1,0 +1,29 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1208,13 +1208,23 @@ fn collect_unit_changes(
+     let start_list = scope.start_list_file();
+     let reload_list = scope.reload_list_file();
+ 
++    let fragment_paths = current_active_units
++        .values()
++        .next()
++        .map(|state| fragment_paths(state.proxy.connection, current_active_units))
++        .unwrap_or_default();
++
+     for (unit, unit_state) in current_active_units {
+         // Don't touch units that are not loaded from the NixOS-managed
+         // directory. For system scope this skips generator output; for user
+         // scope it additionally skips units shadowed by ~/.config/systemd/user.
+-        if !unit_state
+-            .proxy
+-            .get("org.freedesktop.systemd1.Unit", "FragmentPath")
++        let fragment_path = match fragment_paths.get(unit) {
++            Some(path) => Ok(path.clone()),
++            None => unit_state
++                .proxy
++                .get("org.freedesktop.systemd1.Unit", "FragmentPath"),
++        };
++        if !fragment_path
+             .map(|fragment_path: String| loaded_from(&fragment_path, scope, old_toplevel))
+             .unwrap_or_default()
+         {

@@ -1,9 +1,9 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -1142,6 +1142,73 @@ fn unit_file_state(unit_file: impl AsRef<Path>) -> Result<UnitFileState> {
- /// from the scope because by the time the user-scope child runs, /etc has
- /// already been switched to the new configuration, so the caller must supply
- /// a captured reference to the pre-switch unit directory.
+@@ -1323,6 +1323,196 @@ fn collect_unit_changes(
+     Ok(())
+ }
+ 
 +/// The FragmentPath of each unit, asked for all at once. Upstream asks one unit after the other,
 +/// a round trip each: ~30 ms for the ~200 active units of a desktop, the longest part of planning
 +/// a switch. The replies are collected by local filters while `process` dispatches everything
@@ -71,40 +71,6 @@
 +        .collect()
 +}
 +
- fn collect_unit_changes(
-     toplevel: &Path,
-     scope: UnitScope,
-@@ -1162,13 +1229,23 @@ fn collect_unit_changes(
-     let start_list = scope.start_list_file();
-     let reload_list = scope.reload_list_file();
- 
-+    let fragment_paths = current_active_units
-+        .values()
-+        .next()
-+        .map(|state| fragment_paths(state.proxy.connection, current_active_units))
-+        .unwrap_or_default();
-+
-     for (unit, unit_state) in current_active_units {
-         // Don't touch units that are not loaded from the NixOS-managed
-         // directory. For system scope this skips generator output; for user
-         // scope it additionally skips units shadowed by ~/.config/systemd/user.
--        if !unit_state
--            .proxy
--            .get("org.freedesktop.systemd1.Unit", "FragmentPath")
-+        let fragment_path = match fragment_paths.get(unit) {
-+            Some(path) => Ok(path.clone()),
-+            None => unit_state
-+                .proxy
-+                .get("org.freedesktop.systemd1.Unit", "FragmentPath"),
-+        };
-+        if !fragment_path
-             .map(|fragment_path: String| fragment_path.starts_with(fragment_prefix))
-             .unwrap_or_default()
-         {
-@@ -1324,6 +1401,129 @@ fn collect_unit_changes(
- }
- 
- /// Performs switch-to-configuration functionality for a single non-root user
 +/// The binary a user manager runs, looked up by the parent for the child.
 +const USER_MANAGER_EXE_ENV: &str = "__NIXOS_SWITCH_TO_CONFIGURATION_USER_MANAGER_EXE";
 +
@@ -228,10 +194,10 @@
 +        .find(|exe| exe.ends_with("lib/systemd/systemd"))
 +}
 +
+ /// Performs switch-to-configuration functionality for a single non-root user
  fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
      if Path::new(&parent_exe)
-         != Path::new("/proc/self/exe")
-@@ -1535,13 +1735,34 @@ fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
+@@ -1535,13 +1725,34 @@ fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
          print_units("NOT restarting", &units_to_skip);
      }
  
@@ -271,7 +237,7 @@
  
      print_units("reloading", &units_to_reload);
      for unit in units_to_reload.keys() {
-@@ -2419,7 +2640,8 @@ won't take effect until you reboot the system.
+@@ -2419,7 +2630,8 @@ won't take effect until you reboot the system.
                      .context("Failed to get full path to /proc/self/exe")?;
  
                  log::debug!("Performing user switch for {name}");
@@ -281,7 +247,7 @@
                      .uid(uid)
                      .gid(metadata.gid())
                      .env_clear()
-@@ -2427,7 +2649,11 @@ won't take effect until you reboot the system.
+@@ -2427,7 +2639,11 @@ won't take effect until you reboot the system.
                      .env("__NIXOS_SWITCH_TO_CONFIGURATION_PARENT_EXE", &myself)
                      .env("TOPLEVEL", &toplevel)
                      .env("OLD_TOPLEVEL", &old_toplevel)
@@ -294,7 +260,7 @@
                      .spawn()
                      .with_context(|| format!("Failed to spawn user activation for {name}"))?
                      .wait()
-@@ -2608,7 +2834,9 @@ won't take effect until you reboot the system.
+@@ -2608,7 +2824,9 @@ won't take effect until you reboot the system.
      // Wait for events from systemd to settle. process() will return true if we have received any
      // messages on the bus.
      let mut waited = Duration::from_millis(0);

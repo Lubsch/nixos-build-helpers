@@ -110,7 +110,9 @@ What can fail, and what to do:
 - **A check of the shape of nixpkgs' code** (`upstreamChecks` in `modules/common.nix`: buildEnv's
   build command, the etc activation commands, the wrappers script) or **a patch that doesn't
   apply** (`patches/switch-to-configuration.patch`, `patches/systemd-boot-builder.patch`): adapt
-  the module, or rebase the patch onto the new file. The VM tests and `tests/systemd-boot.nix`
+  the module, or rebase the patch onto the new file. A hunk that can't apply to every supported
+  version goes into a file per version (`patches/switch-to-configuration-fragment-paths-*.patch`,
+  selected in `modules/switch-to-configuration.nix`). The VM tests and `tests/systemd-boot.nix`
   check the behaviour.
 - **A differential test** (`compare-trees.py` lists the differing entries): nixpkgs' output
   changed in a way the hashes don't cover, e.g. through a dependency of a builder. Port it.

@@ -13,8 +13,18 @@ let
   # switch-to-configuration with ../patches/switch-to-configuration.patch (see docs/design.md).
   upstreamSwitchToConfiguration = lib.getExe pkgs.switch-to-configuration-ng;
 
+  source = pkgs.path + "/pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs";
   switchToConfiguration = pkgs.switch-to-configuration-ng.overrideAttrs (old: {
-    patches = old.patches or [ ] ++ [ ../patches/switch-to-configuration.patch ];
+    patches = old.patches or [ ] ++ [
+      ../patches/switch-to-configuration.patch
+      # The part that looks different in the versions we know (see upstream-code.nix)
+      (
+        if lib.hasInfix "fn loaded_from(" (builtins.readFile source) then
+          ../patches/switch-to-configuration-fragment-paths-27.05.patch
+        else
+          ../patches/switch-to-configuration-fragment-paths-26.11.patch
+      )
+    ];
   });
 in
 {

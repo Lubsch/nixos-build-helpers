@@ -96,14 +96,20 @@
       options = [ "switchToConfiguration" ];
       file = "pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs";
       range = null;
-      known = [ "b13d2db0ba7a98fc069fa0cb94a02c2096f0964af9a02ddbe0a1ad3f3a2be8a3" ];
+      known = [
+        "b13d2db0ba7a98fc069fa0cb94a02c2096f0964af9a02ddbe0a1ad3f3a2be8a3"
+        "76064c03b66cfed089c8eae75a37685f28932605619ad9d0084602bcdce7e52e" # 2026-12: loaded_from, which has its own patch for the FragmentPaths
+      ];
     }
     {
       # patches/systemd-boot-builder.patch applies to it
       options = [ "systemdBoot" ];
       file = "nixos/modules/system/boot/loader/systemd-boot/systemd-boot-builder.py";
       range = null;
-      known = [ "d4f845ab2243b2780711e832c7ca1e5341b8c898a67df7852b576d92f4c1f8d5" ];
+      known = [
+        "d4f845ab2243b2780711e832c7ca1e5341b8c898a67df7852b576d92f4c1f8d5"
+        "d77dca02cd220720cc07ea5fe3fd7766b5d00f76618fc865d312a2af36373211" # 2026-12: entry titles, no machine-id, the ESP's path as a parameter of bootctl's update; nothing we patch
+      ];
     }
   ];
 

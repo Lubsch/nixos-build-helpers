@@ -70,7 +70,8 @@ When a new stable release branches off, versions that only older revisions have 
 commit before that is tagged, to pin.
 
 Two versions that build the same are two entries in a list. If they build something different, the
-version also has to select what our builder does. So far, nothing needs that.
+version also has to select what we do. So far, only `switchToConfiguration` needs that: one hunk of
+its patch has a file per version.
 
 ## Limits
 
