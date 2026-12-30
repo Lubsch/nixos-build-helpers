@@ -1,5 +1,5 @@
 # What nixpkgs changed of the code in ../upstream-code.nix, against the nixpkgs a system is built
-# with: a list of { options, changed, what }, where `options` can't be used if `changed`.
+# with: a list of { options, changed, what, hash? }, where `options` can't be used if `changed`.
 {
   lib,
   code,
@@ -63,6 +63,7 @@ let
 
   reimplemented = map (r: {
     options = r.options;
+    hash = hashOf r;
     changed = !lib.elem (hashOf r) r.known;
     what = describe r;
   }) code.reimplemented;
@@ -98,9 +99,10 @@ let
   };
 
   # grep -H 'system\.path\b' <files> | LC_ALL=C sort
-  systemPathUses = with code.systemPathUses; {
+  systemPathUses = with code.systemPathUses; rec {
     options = [ "fixDependencies" ];
-    changed =
+    changed = !lib.elem hash known;
+    hash =
       let
         matches =
           file:
@@ -116,9 +118,7 @@ let
           else
             [ "${file}: missing" ];
       in
-      !lib.elem (builtins.hashString "sha256" (
-        withNewlines (lib.sort (a: b: a < b) (lib.concatMap matches files))
-      )) known;
+      builtins.hashString "sha256" (withNewlines (lib.sort (a: b: a < b) (lib.concatMap matches files)));
     what = "the uses of system.path in nixos/modules";
   };
 in

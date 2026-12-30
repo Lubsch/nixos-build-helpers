@@ -108,7 +108,8 @@
       range = null;
       known = [
         "d4f845ab2243b2780711e832c7ca1e5341b8c898a67df7852b576d92f4c1f8d5"
-        "d77dca02cd220720cc07ea5fe3fd7766b5d00f76618fc865d312a2af36373211" # 2026-12: entry titles, no machine-id, the ESP's path as a parameter of bootctl's update; nothing we patch
+        "6cf96685f9d49e950674ab1a503a8e83cd7f8f2df68932639b29ba486c809544" # 2026-12: entry titles
+        "d77dca02cd220720cc07ea5fe3fd7766b5d00f76618fc865d312a2af36373211" # 2026-12: also no machine-id, the ESP's path as a parameter of bootctl's update; nothing we patch
       ];
     }
   ];

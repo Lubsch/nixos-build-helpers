@@ -74,6 +74,17 @@
             ''
           );
         };
+        # nix run .#channel-versions
+        channel-versions = {
+          type = "app";
+          meta.description = "Find versions of nixpkgs' code in the supported channels that upstream-code.nix doesn't list";
+          program = toString (
+            pkgs.writeShellScript "channel-versions" ''
+              cd "$(${pkgs.git}/bin/git rev-parse --show-toplevel)"
+              exec ${pkgs.python3}/bin/python3 tests/channel-versions.py "$@"
+            ''
+          );
+        };
         # nix run .#check-deps -- <flake>#nixosConfigurations.<name>
         check-deps = {
           type = "app";

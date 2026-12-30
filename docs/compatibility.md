@@ -57,7 +57,9 @@ itself.
 ## Supported nixpkgs
 
 Support is per version of the code an option replaces, not per nixpkgs revision: `upstream-code.nix`
-lists the versions we know. Many revisions share them.
+lists the versions we know. Many revisions share them. `nix run .#channel-versions` checks that it
+has those of every release of the first two rows (but not whether nixpkgs patches glib, libxml2,
+texinfo or shared-mime-info). CI runs it every day.
 
 | nixpkgs | |
 |---|---|
