@@ -20,7 +20,11 @@
 let
   variantOptions = args.options or { };
   repo = toString ../.;
-  self = builtins.getFlake repo;
+  # By git if possible: getFlake with a path copies everything to the store on every evaluation, also
+  # ignored files (target/).
+  getFlake =
+    f: builtins.getFlake (if builtins.substring 0 1 f == "/" && builtins.pathExists (f + "/.git") then "git+file://${f}" else f);
+  self = getFlake repo;
   inherit (self.inputs.nixpkgs) lib;
 
   # A path, not "${../.}/module.nix": that would copy the whole checkout (with target/) to the
@@ -76,7 +80,7 @@ let
 in
 if flake != null then
   let
-    f = builtins.getFlake flake;
+    f = getFlake flake;
     own = f.inputs.nixos-build-helpers or null;
   in
   f.nixosConfigurations.${name}.extendModules {

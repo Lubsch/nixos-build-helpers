@@ -291,7 +291,8 @@ def main() -> None:
     p.add_argument("--flake", help="profile <flake>#nixosConfigurations.<name> instead")
     p.add_argument("--name")
     p.add_argument("--variant", choices=["current", "upstream"], default="current", help="rebuild, eval")
-    p.add_argument("--scenario", nargs="+", choices=["etc", "package", "unit"], default=["etc", "package", "unit"])
+    p.add_argument("--scenario", nargs="+", choices=["etc", "package", "unit", "kernel"],
+                   default=["etc", "package", "unit", "kernel"])
     p.add_argument("--only", nargs="+", choices=COMMANDS, help="builders: only these commands")
     p.add_argument("--runs", type=int, help="wall times: 10 (builders), 5 (rebuild)")
     p.add_argument("--top", type=int, default=8, help="rows per table")
