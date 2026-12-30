@@ -286,14 +286,14 @@ let
   # (Not if it mentions store paths without context: a derivation would find those references.)
   isPlainText = text: !builtins.hasContext text && !lib.hasInfix builtins.storeDir text;
 
-  # switch-to-configuration with ./patches/switch-to-configuration.patch (see the README).
+  # switch-to-configuration with ./patches/switch-to-configuration.patch (see docs/design.md).
   upstreamSwitchToConfiguration = lib.getExe pkgs.switch-to-configuration-ng;
   switchToConfiguration = pkgs.switch-to-configuration-ng.overrideAttrs (old: {
     patches = old.patches or [ ] ++ [ ./patches/switch-to-configuration.patch ];
   });
 
   # Upstream's systemd-boot installer with ./patches/systemd-boot-builder.patch applied to its
-  # builder (see the README). The builder is the template with this system's values filled in, so
+  # builder (see docs/design.md). The builder is the template with this system's values filled in, so
   # it's patched at build time, where upstream's installer names it: the patch's context has none
   # of those values. Run byte-compiled, without `site` (stdlib only), from a second output.
   systemdBootInstaller = pkgs.runCommand "install-systemd-boot.sh" {
@@ -407,10 +407,10 @@ in
     etcOverlay = mkEnableOption "the faster builder for `system.build.etcMetadataImage` (used with `system.etc.overlay`). Implies `etc`";
     systemdUnits = mkEnableOption "the faster builder for systemd units (system-units, user-units, initrd-units, nspawn-units)";
     buildEnv = mkEnableOption "the faster builder for `system.path`";
-    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. Services that were restarted on every package change because they referred to it (polkit's restartTriggers, accounts-daemon's XDG_DATA_DIRS) aren't anymore (see the README)";
-    switchToConfiguration = mkEnableOption "a patched `switch-to-configuration` that waits less: 10 ms instead of 250 ms for systemd's events to settle, and the user managers are only reexecuted when their systemd or user.conf changes, and only reloaded when something on their unit search path, their generators or what those read changed with the toplevel, and the unit files of the active units are looked up in one batch of D-Bus calls instead of one call after the other. Unlike the other options, this changes behaviour (see the README)";
-    systemdBoot = mkEnableOption "a patched systemd-boot installer that starts fewer processes (no nix-env, check-mountpoints or an empty copy-extra-files script; bootctl only when the systemd package changes) and runs byte-compiled. Unlike the other options, this changes behaviour (see the README)";
-    wrappers = mkEnableOption "skipping upstream's suid-sgid-wrappers script when the wrappers it would create are in place (every switch restarts it: ~65-110 ms). Unlike most options, this changes behaviour: a switch no longer restores a wrapper changed by hand (see the README)";
+    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. Services that were restarted on every package change because they referred to it (polkit's restartTriggers, accounts-daemon's XDG_DATA_DIRS) aren't anymore (see docs/design.md)";
+    switchToConfiguration = mkEnableOption "a patched `switch-to-configuration` that waits less: 10 ms instead of 250 ms for systemd's events to settle, and the user managers are only reexecuted when their systemd or user.conf changes, and only reloaded when something on their unit search path, their generators or what those read changed with the toplevel, and the unit files of the active units are looked up in one batch of D-Bus calls instead of one call after the other. Unlike the other options, this changes behaviour (see docs/design.md)";
+    systemdBoot = mkEnableOption "a patched systemd-boot installer that starts fewer processes (no nix-env, check-mountpoints or an empty copy-extra-files script; bootctl only when the systemd package changes) and runs byte-compiled. Unlike the other options, this changes behaviour (see docs/design.md)";
+    wrappers = mkEnableOption "skipping upstream's suid-sgid-wrappers script when the wrappers it would create are in place (every switch restarts it: ~65-110 ms). Unlike most options, this changes behaviour: a switch no longer restores a wrapper changed by hand (see docs/design.md)";
     allowUpstreamChanges = mkEnableOption "building when nixpkgs changed code that the enabled options reimplement or rely on (see upstream-code.nix), with a warning instead of an error. Their output may then differ from nixpkgs'";
     fewerDerivations = mkEnableOption "fewer derivations on the way from a change to the toplevel: `environment.etc.*.text` that refers to no store paths is written at evaluation time (`builtins.toFile`), the activation script and boot.json don't depend on /etc, and with `systemdUnits`, units are written by the units' derivation instead of one derivation each";
   };

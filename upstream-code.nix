@@ -104,7 +104,7 @@
 
   # fixDependencies: the lines mentioning system.path (grep -H 'system\.path\b', sorted bytewise),
   # in these files. A use that reads system.path at build time would break with
-  # /run/current-system/sw, one in e.g. restartTriggers changes behaviour (see the README).
+  # /run/current-system/sw, one in e.g. restartTriggers changes behaviour (see docs/design.md).
   # tests/upstream.nix also searches all of nixos/modules for new files.
   systemPathUses = {
     files = [

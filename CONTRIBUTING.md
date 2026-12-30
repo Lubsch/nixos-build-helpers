@@ -1,0 +1,173 @@
+# Working on nixos-build-helpers
+
+- [docs/compatibility.md](docs/compatibility.md): what the options guarantee, and which check
+  tests it. A change that needs a new exception belongs there first.
+- [docs/design.md](docs/design.md): how each option works.
+
+## Development
+
+```sh
+nix develop
+cargo test
+nix flake check -L                                       # all checks, including VM tests (~3 min)
+nix build -L .#checks.x86_64-linux.build-env-fuzz        # one of them
+nix run .#generated -- --from 1000 --count 48            # random configurations, new seeds
+nix build -L .#tests.generated.seed-1010                 # one of them, with its log
+```
+
+Evaluating a test system takes up to 1.5 GiB, which nix keeps until it's done building. So build
+many of them (`tests.matrix`, several checks at once) with several nix processes, as
+`nix run .#generated` does.
+
+A bug in a builder gets a case in `tests/configs.nix` or `tests/fixtures.nix`, besides its fix. To
+see whether a test notices something, break the builder on purpose.
+
+## How the tests work
+
+- **Differential tests** (`nix flake check`): every output is built by nixpkgs and by us and
+  compared file by file, without following symlinks (`tests/compare-trees.py`), on a minimal
+  configuration and one exercising the edge cases of every builder (`tests/configs.nix`,
+  `tests/fixtures.nix`: collisions and priorities in `buildEnv`, symlinked directories, globs,
+  dotfiles, file modes and owners, content needing escapes in the composefs dump, units
+  overriding upstream or package units, masked units, drop-ins, …), for every option alone and
+  all combined. This includes the whole toplevel (activation script, `$out/etc`, which
+  `switch-to-configuration` reads, …), so a replaced output that's wired up differently is
+  caught too. `buildEnv` is additionally compared on synthetic environments, including inputs
+  both must reject. Outputs whose inputs come from another of our builders (e.g. units referring
+  to `system.path`) are compared with store hashes normalized; everything else is byte-exact.
+  `nix build .#tests.matrix` runs all 48 combinations of options.
+- **Drift detection** (`upstream-code.nix`): hashes of the code in nixpkgs we reimplement or rely
+  on (`builder.pl`, `build-composefs-dump.py`, `generateUnits`, the etc builder, the
+  `install-info` loop of `documentation.nix` and texinfo's version, `xdg/mime.nix`'s
+  update-mime-database and the versions of shared-mime-info, glib and libxml2, the lines using
+  `system.path` for `fixDependencies`, the fields of nixos-init's bootspec extension for
+  `fewerDerivations`). The versions of texinfo and shared-mime-info only count when `system.path`
+  runs them (`documentation.info`, `xdg.mime`). The module checks those of the enabled options at
+  evaluation time against
+  the nixpkgs the system is built with (`lib/upstream-check.nix`, a few ms), so a nixpkgs that
+  follows yours fails the build, not only this repository's `nix flake check`.
+  `tests/upstream.nix` checks the same with sed and grep (which also tests the module's
+  implementation) and searches all of `nixos/modules` for new uses of `system.path`. Review the
+  upstream change, port it with a test, update the hash.
+- **VM tests** boot a system with all options, with and without the overlay, and switch to a
+  changed configuration (units must be restarted, /etc updated).
+  With `switchToConfiguration`, a user manager (a lingering user) must neither be reexecuted nor
+  reloaded by a switch that changes only system units, and reloaded by one changing a user unit
+  or only adding a package with a user unit (which it must know afterwards).
+  `tests/systemd-boot.nix` installs systemd-boot to an extra disk with upstream's installer and
+  ours and compares the ESPs, checks that bootctl is skipped only with the marker, and that an
+  unmounted ESP still fails.
+
+## Updating nixpkgs
+
+nixos-build-helpers is tested against the nixpkgs in `flake.lock`. To update it:
+
+```sh
+nix flake update nixpkgs
+nix flake check -L                  # differential tests, drift detection, VM tests
+nix run .#generated                 # random configurations, every combination of options
+nix run .#bench -- rebuild          # nothing got slower
+```
+
+To test against another nixpkgs without updating the lock, e.g. the one a system follows:
+`nix flake check -L --override-input nixpkgs github:NixOS/nixpkgs/<rev>`. The comparisons with
+nixpkgs' tools (install-info, update-mime-database, stdenv's setup) then use that nixpkgs' tools.
+
+What can fail, and what to do:
+
+- **A hash in `upstream-code.nix`** (`checks.upstream` prints `CHANGED: <file> (<range>):
+  <hash>`, the module fails with `nixpkgs changed <file>`): review the change, e.g.
+  `git diff <old-rev> <new-rev> -- <file>` in nixpkgs. Port what changed to the builder that
+  reimplements it (and add a case to `tests/configs.nix` or `tests/fixtures.nix` that exercises it),
+  then replace the hash with the printed one. For a change that doesn't matter (a comment,
+  formatting), only the hash.
+- **The uses of `system.path`**: look at what's new or changed in the printed lines. A use at run
+  time (a path in a unit, a file in /etc, a restart trigger) works with `fixDependencies`; a use at
+  build time (a derivation reading `system.path`'s contents) doesn't and needs an exception. Also
+  add a new file to `systemPathUses.files`.
+- **What stdenv's setup provides** (`checks.upstream` prints the new exports or functions): a new
+  export that can change what `postBuild` writes needs to be set in `withoutStdenv` in
+  `module.nix` (or marked as not set in `upstream-code.nix`); new functions go into the list as
+  printed, so that a `postBuild` using one keeps stdenv.
+- **texinfo's version**: diff `install-info/install-info.c` between the two releases and port what
+  changed to `src/install_info.rs`. `nix build -L .#checks.x86_64-linux.install-info` compares it
+  with the new install-info; for a longer run:
+  `TEST_SEED=1 python3 tests/install-info.py <texinfo>/bin/install-info <nixos-build-helpers> <system.path>/share/info 5000`.
+  Then add the version to `texinfo.versions`.
+- **shared-mime-info's, glib's or libxml2's version**: diff what the port reimplements:
+  `src/update-mime-database.cpp` of shared-mime-info (its version also ends up in the `version`
+  file, from the package's version), `glib/ghash.c` (`g_str_hash`, lookup, insertion,
+  `g_hash_table_maybe_resize`, `g_hash_table_resize`, `g_hash_table_foreach`), libxml2's parser
+  where it builds trees (namespaces, attribute defaults and normalization), `xmlStaticCopyNode`,
+  `xmlCopyProp`, `xmlsave.c` and the escape tables (`codegen/escape.inc`). Port what changed,
+  then run `nix build -L .#checks.x86_64-linux.update-mime-database`, and for a longer run
+  `TEST_SEED=1 python3 tests/update-mime-database.py <shared-mime-info>/bin/update-mime-database <version> <nixos-build-helpers> <system.path>/share/mime/packages 5000`
+  (the port must not run update-mime-database for real package files: it fails then). Add the
+  versions to `sharedMimeInfo`.
+- **nixos-init's bootspec extension has a new field**: if it refers to /etc, `fewerDerivations`
+  must add it in the toplevel's builder like `etc_metadata_image`; then add it to
+  `nixosInitBootspecFields`.
+- **An assertion about the shape of nixpkgs' code** (the arguments of `generateUnits`, buildEnv's
+  build command, the etc activation commands, the wrappers script) or **a patch that doesn't
+  apply** (`patches/switch-to-configuration.patch`, `patches/systemd-boot-builder.patch`): adapt
+  the module, or rebase the patch onto the new file. The VM tests and `tests/systemd-boot.nix`
+  check the behaviour.
+- **A differential test** (`compare-trees.py` lists the differing entries): nixpkgs' output
+  changed in a way the hashes don't cover, e.g. through a dependency of a builder. Port it.
+
+Until nixos-build-helpers is updated, `nixosBuildHelpers.allowUpstreamChanges = true` builds a
+system with a newer nixpkgs anyway (with warnings), or disable the affected option.
+
+## Benchmarks
+
+```sh
+nix run .#bench -- builders [--config desktop] [--overlay] [--runs 12]
+nix run .#bench -- buildenv [--config desktop] [--runs 50]
+nix run .#bench -- rebuild  [--config desktop] [--overlay] [--runs 5] [--scenario etc package unit]
+nix run .#bench -- rebuild --flake /path/to/flake --name host   # any nixosConfigurations.<name>
+nix run .#bench -- rebuild --nix iets                           # time eval and build with another client
+```
+
+Three variants are compared: `upstream` (nixpkgs), `previous` (this repository at
+`--previous-rev`, by default the last version before the differential tests) and `current`.
+
+- `builders` times each replaced build command *inside* the build sandbox, 12 times in a row,
+  dropping 2 warmup runs. That's the cost of the builder itself, without sandbox setup and
+  scheduling. Composite steps upstream runs in separate derivations (the composefs dump) are
+  summed; steps all variants share (mkcomposefs, fsck.erofs) are included; `system.path`'s
+  `postBuild` (glib-compile-schemas, `extraSetup`) is excluded.
+- `rebuild` times what you wait for after a small change to an already built system:
+  evaluating the system, then `nix build` of the toplevel. Every run makes a unique change, so
+  everything depending on it is really rebuilt:
+  `etc` edits a file in /etc, `package` adds a package, `unit` edits a service.
+  Runs of all variants are interleaved in shuffled order, to spread machine drift over them.
+  The number of derivations a change rebuilds is counted once per combination (it's
+  deterministic). Measured are upstream, every option of the current version alone, and all
+  options of the current and the previous version.
+
+Tables show the median and the interquartile range. Results are also appended to
+`bench/results.jsonl`. The `desktop` configuration (`bench/configs/desktop.nix`) is a small
+desktop from public packages; `featureful` and `minimal` are the test configurations.
+
+## Profiling
+
+Where the time goes, to find what to optimize next:
+
+```sh
+nix run .#profile -- builders [--config desktop] [--overlay] [--only build-env]
+nix run .#profile -- rebuild  [--config desktop] [--overlay] [--scenario etc package unit] [--variant upstream]
+nix run .#profile -- eval     [--config desktop] [--overlay] [--scenario etc] [--nix iets]
+```
+
+The tools are pinned and need no privileges (perf needs a lower `perf_event_paranoid`). Tables are
+printed, details are in `profiles/<kind>/`:
+
+- `builders` runs each command on the inputs it has in the system, under callgrind (instructions
+  per function, `callgrind.out` for kcachegrind) and strace (`strace.txt`). Compare instruction
+  counts between commits: unlike wall time, they hardly depend on the machine's load. They leave out
+  the kernel, where `build-env` spends most of its time: look at its system calls. strace slows
+  each call down, so its times only compare calls with each other.
+- `rebuild` records when nix starts and finishes each derivation after a small change: the chain
+  the build waited for, and the time in which nothing was being built (`trace.json` for
+  ui.perfetto.dev).
+- `eval` samples the evaluation (`eval.svg`, a flame graph).
