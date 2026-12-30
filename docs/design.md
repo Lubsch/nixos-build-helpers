@@ -229,7 +229,8 @@ Together ~60 ms per package change (`desktop`: 637 → 576 ms, median of 8): `in
 - `tests/update-mime-database.py` compares the two on the test system's package files (which
   must not need update-mime-database) and on generated ones covering what it processes. Locally,
   it was also compared on 4000 generated runs, against 2.4 (glib 2.88.1, libxml2 2.15.3) and
-  2.5.1 (glib 2.90.0, libxml2 2.15.4), the versions `upstream-code.nix` accepts.
+  2.5.1 (glib 2.90.0, libxml2 2.15.4). Other versions aren't rejected, see
+  [compatibility.md](compatibility.md).
 
 ## Rebuilds
 

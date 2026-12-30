@@ -5,8 +5,6 @@
 Goes through every release of nixos-unstable since the current stable release branched off, and of
 that stable release: their users may be on any of them. Downloads only the files that
 lib/upstream-check.nix reads (a few MB, kept in --cache). Fails if there's an unknown version.
-
-Not checked, as it needs an evaluation: patches of the packages whose version is checked.
 """
 
 import argparse
@@ -26,15 +24,6 @@ REPO = Path(__file__).resolve().parent.parent
 BUCKET = "https://nix-releases.s3.amazonaws.com/?delimiter=/&prefix="
 RELEASES = "https://releases.nixos.org/"
 RAW = "https://raw.githubusercontent.com/NixOS/nixpkgs/"
-# Where the versions of the packages are that upstream-code.nix lists versions of, and how the
-# package that's used starts there, if there are several
-PACKAGES = {
-    "texinfo": (["pkgs/development/tools/misc/texinfo/packages.nix"], "texinfo7 = "),
-    "glib": (["pkgs/development/libraries/glib/default.nix", "pkgs/by-name/gl/glib/package.nix"], ""),
-    "libxml2": (["pkgs/development/libraries/libxml2/default.nix", "pkgs/by-name/li/libxml2/package.nix"], "    libxml2 = "),
-    "shared-mime-info": (["pkgs/data/misc/shared-mime-info/default.nix", "pkgs/by-name/sh/shared-mime-info/package.nix"], ""),
-}
-PACKAGE_FILES = [f for files, _ in PACKAGES.values() for f in files]
 
 
 def fetch(url: str) -> bytes | None:
@@ -88,26 +77,19 @@ def nix(*args: str) -> str:
 
 
 def download(release: str, files: list[str], cache: Path) -> dict:
-    """The files of a release, and the versions of PACKAGES in it."""
+    """Downloads the files of a release."""
     root = cache / release.rsplit("/", 1)[1]
     if not (root / ".complete").exists():
         rev = fetch(f"{RELEASES}{release}/git-revision")
         if rev is None:
             sys.exit(f"{release} has no git-revision")
         rev = rev.decode().strip()
-        for file in files + PACKAGE_FILES:
+        for file in files:
             if (content := fetch(f"{RAW}{rev}/{file}")) is not None:
                 (root / file).parent.mkdir(parents=True, exist_ok=True)
                 (root / file).write_bytes(content)
         (root / ".complete").write_text(rev)
-    versions = {}
-    for package, (candidates, start) in PACKAGES.items():
-        found = [m[1] for f in candidates if (root / f).exists()
-                 and (m := re.search(rf'{re.escape(start)}(?s:.*?)\bversion = "([^"]+)"', (root / f).read_text()))]
-        if not found:
-            sys.exit(f"{release}: no version of {package} in {candidates}: did it move? See PACKAGES.")
-        versions[package] = found[0]
-    return {"name": root.name, "root": str(root), "versions": versions, "rev": (root / ".complete").read_text()}
+    return {"name": root.name, "root": str(root), "rev": (root / ".complete").read_text()}
 
 
 def main() -> None:
@@ -154,7 +136,7 @@ def main() -> None:
 
 
 def hash_of(files: list[str]) -> str:
-    return hashlib.sha256("\n".join(files + PACKAGE_FILES).encode()).hexdigest()[:12]
+    return hashlib.sha256("\n".join(files).encode()).hexdigest()[:12]
 
 
 if __name__ == "__main__":

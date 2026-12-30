@@ -38,12 +38,11 @@ see whether a test notices something, break the builder on purpose.
   `nix build .#tests.matrix` runs all 96 combinations of options.
 - **Drift detection** (`upstream-code.nix`): hashes of the code in nixpkgs we reimplement or rely
   on (`builder.pl`, `build-composefs-dump.py`, `generateUnits`, the etc builder, the
-  `install-info` loop of `documentation.nix` and texinfo's version, `xdg/mime.nix`'s
-  update-mime-database and the versions of shared-mime-info, glib and libxml2, the lines using
+  `install-info` loop of `documentation.nix`, `xdg/mime.nix`'s update-mime-database, the lines using
   `system.path` for `fixDependencies`, the fields of nixos-init's bootspec extension for
-  `fewerDerivations`). The versions of texinfo and shared-mime-info only count when `system.path`
-  runs them (`documentation.info`, `xdg.mime`). The module checks those of the enabled options at
-  evaluation time against
+  `fewerDerivations`). Not the versions of texinfo, shared-mime-info, glib and libxml2: a port that's
+  behind them still writes a valid file ([compatibility.md](docs/compatibility.md)), and the
+  differential tests notice. The module checks those of the enabled options at evaluation time against
   the nixpkgs the system is built with (`lib/upstream-check.nix`, a few ms), and turns
   an option off whose code it doesn't know (`tests/fallback.nix`). All other tests set
   `failOnUpstreamChanges`, so that they never compare nixpkgs with itself.
@@ -102,21 +101,20 @@ What can fail, and what to do:
   add a new file to `systemPathUses.files`.
 - **`checks.stdenv-state`**: a buildCommand no longer sees the same with stdenv's state as saved by
   `lib/stdenv-state.nix` as after stdenv's setup. The diff shows what's missing.
-- **texinfo's version**: diff `install-info/install-info.c` between the two releases and port what
-  changed to `src/install_info.rs`. `nix build -L .#checks.x86_64-linux.install-info` compares it
-  with the new install-info; for a longer run:
+- **`checks.install-info`**: a new texinfo writes a different `dir` file. Diff
+  `install-info/install-info.c` between the two releases and port what changed to
+  `src/install_info.rs`. For a longer run than the check's:
   `TEST_SEED=1 python3 tests/install-info.py <texinfo>/bin/install-info <nixos-build-helpers> <system.path>/share/info 5000`.
-  Then add the version to `texinfo.versions`.
-- **shared-mime-info's, glib's or libxml2's version**: diff what the port reimplements:
+- **`checks.update-mime-database`**: a new shared-mime-info, glib or libxml2 writes a different
+  database. Diff what the port reimplements:
   `src/update-mime-database.cpp` of shared-mime-info (its version also ends up in the `version`
   file, from the package's version), `glib/ghash.c` (`g_str_hash`, lookup, insertion,
   `g_hash_table_maybe_resize`, `g_hash_table_resize`, `g_hash_table_foreach`), libxml2's parser
   where it builds trees (namespaces, attribute defaults and normalization), `xmlStaticCopyNode`,
-  `xmlCopyProp`, `xmlsave.c` and the escape tables (`codegen/escape.inc`). Port what changed,
-  then run `nix build -L .#checks.x86_64-linux.update-mime-database`, and for a longer run
+  `xmlCopyProp`, `xmlsave.c` and the escape tables (`codegen/escape.inc`). Port what changed.
+  For a longer run than the check's:
   `TEST_SEED=1 python3 tests/update-mime-database.py <shared-mime-info>/bin/update-mime-database <version> <nixos-build-helpers> <system.path>/share/mime/packages 5000`
-  (the port must not run update-mime-database for real package files: it fails then). Add the
-  versions to `sharedMimeInfo`.
+  (the port must not run update-mime-database for real package files: it fails then).
 - **nixos-init's bootspec extension has a new field**: if it refers to /etc, `fewerDerivations`
   must add it in the toplevel's builder like `etc_metadata_image`; then add it to
   `nixosInitBootspecFields`.

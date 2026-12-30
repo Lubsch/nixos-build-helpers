@@ -7,14 +7,6 @@
   # pkgs can come from different checkouts.
   pkgsRoot,
   nixosRoot,
-  # the texinfo whose install-info system.path runs, the update-mime-database it runs, and
-  # what that one uses; whether system.path's postBuild runs them
-  texinfo,
-  runsInstallInfo,
-  runsUpdateMimeDatabase,
-  shared-mime-info,
-  glib,
-  libxml2,
 }:
 let
   pathOf = file: (if lib.hasPrefix "pkgs/" file then pkgsRoot else nixosRoot) + "/${file}";
@@ -74,30 +66,6 @@ let
     what = "${file} (`${text}`, INLINE_CONTENT_MAX in build_composefs_dump.rs)";
   };
 
-  texinfoChanged = {
-    options = [ "buildEnv" ];
-    changed =
-      runsInstallInfo
-      && (
-        !lib.elem texinfo.version code.texinfo.versions
-        || map toString (texinfo.patches or [ ]) != code.texinfo.patches
-      );
-    what = "texinfo (${texinfo.version})";
-  };
-
-  mimeChanged = with code.sharedMimeInfo; {
-    options = [ "buildEnv" ];
-    changed =
-      runsUpdateMimeDatabase
-      && (
-        !lib.elem shared-mime-info.version versions
-        || map toString (shared-mime-info.patches or [ ]) != patches
-        || !lib.elem glib.version code.sharedMimeInfo.glib
-        || !lib.elem libxml2.version code.sharedMimeInfo.libxml2
-      );
-    what = "shared-mime-info (${shared-mime-info.version}, glib ${glib.version}, libxml2 ${libxml2.version})";
-  };
-
   # grep -H 'system\.path\b' <files> | LC_ALL=C sort
   systemPathUses = with code.systemPathUses; rec {
     options = [ "fixDependencies" ];
@@ -122,4 +90,4 @@ let
     what = "the uses of system.path in nixos/modules";
   };
 in
-reimplemented ++ [ inlineMax texinfoChanged mimeChanged systemPathUses ]
+reimplemented ++ [ inlineMax systemPathUses ]

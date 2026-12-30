@@ -82,11 +82,6 @@ let
       code = upstreamCode;
       pkgsRoot = pkgs.path;
       nixosRoot = "${modulesPath}/../..";
-      texinfo = pkgs.buildPackages.texinfo;
-      inherit (pkgs.buildPackages) glib libxml2;
-      shared-mime-info = postBuildTools.sharedMimeInfo;
-      runsInstallInfo = inUpstreamPostBuild postBuildTools.installInfoLoop;
-      runsUpdateMimeDatabase = inUpstreamPostBuild postBuildTools.mimeUpdate;
     }
     ++ [
       {
@@ -121,11 +116,6 @@ let
         what = "the fields of nixos-init's bootspec extension (${toString nixosInitBootspecFields})";
       }
     ];
-  inUpstreamPostBuild =
-    snippet:
-    lib.hasInfix (builtins.unsafeDiscardStringContext snippet) (
-      builtins.unsafeDiscardStringContext upstreamPath.drvAttrs.postBuild
-    );
   # The shape of upstream's build command for buildEnv, which we replace.
   upstreamBuildEnvCommand = builtins.unsafeDiscardStringContext "${pkgs.buildPackages.perl}/bin/perl -w ${builtins.storeDir}/[a-z0-9]{32}-builder.pl\neval \"\\$postBuild\"\n";
   # fewerDerivations with the overlay: the fields of nixos-init's bootspec extension upstream.

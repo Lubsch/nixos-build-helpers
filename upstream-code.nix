@@ -114,35 +114,6 @@
     }
   ];
 
-  # buildEnv, when system.path runs update-mime-database (xdg.mime):
-  # src/update_mime_database.rs is a port of update-mime-database.cpp of these
-  # versions (2.4 and 2.5.1 differ only in their version), unpatched, and of what it uses of
-  # glib's hash table (src/ghash.rs) and libxml2 (src/mime_xml.rs), in the versions it was
-  # compared with.
-  sharedMimeInfo = {
-    versions = [
-      "2.4"
-      "2.5.1"
-    ];
-    patches = [ ];
-    glib = [
-      "2.88.1"
-      "2.90.0"
-      "2.90.1"
-    ];
-    libxml2 = [
-      "2.15.3"
-      "2.15.4"
-    ];
-  };
-
-  # buildEnv, when system.path runs install-info (documentation.info): src/install_info.rs is a
-  # port of install-info.c of these texinfo versions, unpatched
-  texinfo = {
-    versions = [ "7.2" "7.3" ];
-    patches = [ ];
-  };
-
   # etcOverlay: must match INLINE_CONTENT_MAX in src/build_composefs_dump.rs
   etcInlineContentMax = {
     file = "nixos/modules/system/etc/etc.nix";

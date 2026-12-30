@@ -27,6 +27,11 @@ For any nixpkgs, and a configuration `C` that it builds:
   contents. The toplevel has the additional links `etc-metadata-image` and `etc-basedir`, through
   which its activation script finds /etc.
 - **The toplevel's `extra-dependencies`**, which contains nixos-build-helpers.
+- **The `dir` file of Info pages and the MIME database** (`buildEnv`), when nixpkgs has a newer
+  texinfo, shared-mime-info, glib or libxml2 than those we ported, and its output differs. Until the
+  port is updated, they are what the older version writes, e.g. with some entries in another order.
+  This turns nothing off. The `install-info` and `update-mime-database` checks, which CI runs every
+  day with the newest nixpkgs, find it.
 - **Messages** in build logs.
 
 `switchToConfiguration`, `systemdBoot` and `wrappers` change behaviour on purpose, so 1 doesn't
@@ -58,8 +63,7 @@ itself.
 
 Support is per version of the code an option replaces, not per nixpkgs revision: `upstream-code.nix`
 lists the versions we know. Many revisions share them. `nix run .#channel-versions` checks that it
-has those of every release of the first two rows (but not whether nixpkgs patches glib, libxml2,
-texinfo or shared-mime-info). CI runs it every day.
+has those of every release of the first two rows. CI runs it every day.
 
 | nixpkgs | |
 |---|---|
@@ -80,7 +84,7 @@ its patch has a file per version.
 - This is tested, not proven. The random configurations combine the modules and entries in
   `tests/generated.nix`; a module that isn't in there is covered by 1 only as far as it uses the same
   builders.
-- The hashes and versions in `upstream-code.nix` cover the code we reimplement, not everything it
+- The hashes in `upstream-code.nix` cover the code we reimplement, not everything it
   calls. What `switchToConfiguration`, `systemdBoot` and `fixDependencies` check while building (e.g.
   how switch-to-configuration is wrapped) fails the build instead of turning the option off.
 - Only this repository's `upstream` check notices, not the module in a system with another nixpkgs:
