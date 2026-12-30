@@ -6,8 +6,8 @@ Symlink targets are compared textually and regular files by permissions and cont
 --normalize replaces store path hashes in symlink targets and file contents. Use it when
 REFERENCE and TEST point to derivations that differ only because their inputs were built by a
 different (separately tested) builder, e.g. units referring to system.path.
---deref compares symlinks into the store by what they resolve to (a file's contents, or
-/dev/null), for outputs that link the same files from different store paths.
+--deref compares symlinks into the store by what they resolve to (a file's contents, a directory's
+path, or /dev/null), for outputs that link the same files from different store paths.
 --ignore skips a top-level entry.
 --subst replaces FROM by TO in the contents of TEST's files (after normalizing), for differences
 that are intended.
@@ -51,8 +51,13 @@ def listing(
                 if resolved.is_file():
                     digest = hashlib.sha256(normalize(resolved.read_bytes(), norm, subst)).hexdigest()
                     entries[rel] = f"symlink to file {digest[:16]}"
+                elif resolved.is_dir():
+                    where = normalize(os.fsencode(resolved), norm, subst)
+                    entries[rel] = "symlink to dir " + where.decode(errors="backslashreplace")
+                elif resolved.exists():  # /dev/null
+                    entries[rel] = f"symlink to {resolved}"
                 else:
-                    entries[rel] = f"symlink to {resolved if not resolved.is_relative_to('/nix/store') else 'store dir'}"
+                    entries[rel] = "dangling symlink -> " + normalize(link, norm, subst).decode(errors="backslashreplace")
             elif path.is_symlink():
                 target = normalize(os.fsencode(os.readlink(path)), norm)
                 entries[rel] = "symlink -> " + target.decode(errors="backslashreplace")

@@ -28,12 +28,21 @@ in
       environment.etc = {
         "nbh/text".text = "hello";
         "nbh/dash".text = "-"; # a bare '-' needs escaping in a composefs dump
+        # Not a valid store path name. (nixpkgs' overlay image can't have spaces in names.)
+        "nbh/na${if overlay then "" else " "}me@ü.conf".text = "name";
         "nbh/escapes".text = "a b=c\\d\te\rf\nä\n";
         "nbh/large" = {
           text = lib.concatStrings (lib.genList (i: "line ${toString i}\n") 800); # > 4096 bytes
           mode = "0640";
         };
-        "nbh/inline-max".text = lib.fixedWidthString 4096 "x" ""; # exactly 4096
+        "nbh/inline-max" = {
+          text = lib.fixedWidthString 4096 "x" ""; # the largest file inlined in the image
+          mode = "0644"; # (symlinks aren't)
+        };
+        "nbh/inline-max-exceeded" = {
+          text = lib.fixedWidthString 4097 "x" "";
+          mode = "0644";
+        };
         "nbh/empty" = {
           text = "";
           mode = "0600";

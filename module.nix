@@ -429,7 +429,10 @@ in
           config.source = mkIf (cfg.fewerDerivations && config.text != null && isPlainText config.text) (
             # upstream: mkDerivedConfig options.text (pkgs.writeText name')
             lib.mkOverride ((options.text.highestPrio or lib.modules.defaultOverridePriority) - 1) (
-              builtins.toFile ("etc-" + lib.replaceStrings [ "/" ] [ "-" ] name) config.text
+              # writeText sanitizes the name, toFile rejects e.g. `@` and spaces
+              builtins.toFile (lib.strings.sanitizeDerivationName (
+                "etc-" + lib.replaceStrings [ "/" ] [ "-" ] name
+              )) config.text
             )
           );
         }

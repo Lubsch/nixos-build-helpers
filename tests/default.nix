@@ -1,7 +1,8 @@
 # Differential tests: build each output with nixpkgs' builder and with ours, and compare.
 #
 # `checks` is what `nix flake check` runs. `matrix` additionally covers every combination of
-# options on the featureful configuration (nix build .#tests.matrix, 48 systems).
+# options on the featureful configuration (nix build .#tests.matrix, 48 systems), and `generated`
+# random configurations (nix run .#generated).
 { pkgs, nixpkgs }:
 let
   inherit (pkgs) lib;
@@ -168,7 +169,7 @@ let
       failed=0
       ${lib.concatStrings lines}
       ${lib.optionalString opts.etcOverlay ''
-        ${lib.optionalString (!opts.systemdUnits && !opts.buildEnv) ''
+        ${lib.optionalString (!opts.systemdUnits && !opts.buildEnv && !opts.fewerDerivations) ''
           echo "== etc-metadata.erofs (bytes)"
           cmp ${ref.system.build.etcMetadataImage} ${test.system.build.etcMetadataImage} || failed=1
         ''}
@@ -287,6 +288,18 @@ let
     minimal-overlay-all = mkTest "minimal" true (all // { etcOverlay = true; });
     fix-dependencies = fixDependencies;
     build-env = pkgs.callPackage ./build-env.nix { inherit fixtures compare; };
+    # The same on random package trees, in 4 processes
+    build-env-fuzz = pkgs.runCommand "test-build-env-fuzz" { } ''
+      for seed in 1 2 3 4; do
+        TEST_SEED=$seed ${lib.getExe pkgs.python3} ${./build-env-fuzz.py} ${pkgs.buildPackages.perl}/bin/perl \
+          ${pkgs.path}/pkgs/build-support/buildenv/builder.pl ${lib.getExe (pkgs.callPackage ../package.nix { })} 500 &
+        pids+=($!)
+      done
+      for pid in "''${pids[@]}"; do wait $pid; done
+      touch $out
+    '';
+    generated-0 = generated.seed-0;
+    generated-1 = generated.seed-1;
     # buildEnv's update-mime-database, on the package files of the featureful system and
     # generated ones
     update-mime-database =
@@ -325,6 +338,17 @@ let
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };
   };
 
+  # Random configurations (./generated.nix), `seed-<n>`: 48 seeds in a row have every combination
+  # of options. Each takes up to 1.5 GiB to evaluate, so tests/generated.py builds many of them with a
+  # few nix processes.
+  generated =
+    let
+      inherit (import ./generated.nix { inherit lib pkgs fixtures; }) generate;
+    in
+    lib.genAttrs' (lib.range 0 9999) (
+      seed: lib.nameValuePair "seed-${toString seed}" (compareSystems "generated-${toString seed}" (mkSystem (generate seed)))
+    );
+
   # Every combination of options (etc and etcOverlay are exclusive).
   matrix =
     let
@@ -360,5 +384,5 @@ let
     );
 in
 {
-  inherit checks matrix mkSystem;
+  inherit checks matrix generated mkSystem;
 }

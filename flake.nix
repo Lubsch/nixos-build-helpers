@@ -42,6 +42,17 @@
             ''
           );
         };
+        # nix run .#generated -- --help
+        generated = {
+          type = "app";
+          meta.description = "Compare random NixOS configurations with nixpkgs";
+          program = toString (
+            pkgs.writeShellScript "generated" ''
+              cd "$(${pkgs.git}/bin/git rev-parse --show-toplevel)"
+              exec ${pkgs.python3}/bin/python3 tests/generated.py "$@"
+            ''
+          );
+        };
         # nix run .#check-deps -- <flake>#nixosConfigurations.<name>
         check-deps = {
           type = "app";
