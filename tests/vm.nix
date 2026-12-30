@@ -119,6 +119,23 @@ testers.runNixOSTest {
     out = machine.succeed("/run/current-system/bin/switch-to-configuration test 2>&1")
     assert "remounting /etc" not in out, out
 
+    # The special file systems are only remounted when they aren't as the last switch left them
+    def special_mounts():
+        return machine.succeed("stat -c %y /run/nixos/special-mounts; grep ' /dev/shm ' /proc/self/mountinfo")
+    mounts = special_mounts()
+    machine.succeed("/run/current-system/bin/switch-to-configuration test")
+    assert special_mounts() == mounts, "remounted"
+    machine.succeed("mount -o remount,rw,suid,dev,size=1M /dev/shm")
+    assert special_mounts() != mounts
+    machine.succeed("/run/current-system/bin/switch-to-configuration test")
+    assert special_mounts() != mounts and special_mounts().splitlines()[1] == mounts.splitlines()[1], special_mounts()
+    machine.succeed("umount /run/keys", "/run/current-system/bin/switch-to-configuration test", "mountpoint /run/keys")
+    # As remounting all of them leaves them
+    findmnt = "findmnt -rno TARGET,FSTYPE,OPTIONS"
+    ours = machine.succeed(findmnt)
+    machine.succeed("rm /run/nixos/special-mounts", "/run/current-system/bin/switch-to-configuration test", "test -e /run/nixos/special-mounts")
+    assert machine.succeed(findmnt) == ours, f"{ours}\nvs. remounted:\n{machine.succeed(findmnt)}"
+
     # switch-to-configuration compares the new toplevel's etc with the running units
     machine.wait_for_unit("user@1000.service")
     base = machine.succeed("readlink -f /run/current-system").strip()

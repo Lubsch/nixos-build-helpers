@@ -26,6 +26,11 @@ let
       )
     ];
   });
+
+  specialMountPoints = lib.concatMapStringsSep " | " lib.escapeShellArg (
+    # ("" for a system without any)
+    [ "" ] ++ map (fs: fs.mountPoint) (lib.attrValues config.boot.specialFileSystems)
+  );
 in
 {
   options.nixosBuildHelpers = {
@@ -44,6 +49,48 @@ in
           exit 1
         fi
         ln -sfn ${lib.getExe switchToConfiguration} "$wrapped"
+      '';
+
+      # Upstream's snippet, but the special file systems (/dev, /proc, /run, …) aren't remounted
+      # (two processes each) when the last activation mounted them with the same script and the
+      # kernel still reports the same mounts. Not at boot: there's no /run/nixos then.
+      system.activationScripts.specialfs = lib.mkOverride 99 ''
+        specialMount() {
+          local device="$1"
+          local mountPoint="$2"
+          local options="$3"
+          local fsType="$4"
+
+          if mountpoint -q "$mountPoint"; then
+            local options="remount,$options"
+          else
+            mkdir -p "$mountPoint"
+            chmod 0755 "$mountPoint"
+          fi
+          mount -t "$fsType" -o "$options" "$device" "$mountPoint"
+        }
+        # Sets `specialMounts` to the script and these mounts, with their ids and options
+        readSpecialMounts() {
+          local -a mount
+          specialMounts=${config.system.build.earlyMountScript}
+          while read -r -a mount; do
+            case "''${mount[4]}" in
+              ${specialMountPoints}) specialMounts+=$'\n'"''${mount[*]}" ;;
+            esac
+          done < /proc/self/mountinfo
+        }
+        specialMounts= lastSpecialMounts=
+        if [[ -e /run/nixos/special-mounts ]]; then
+          readSpecialMounts
+          lastSpecialMounts=$(< /run/nixos/special-mounts)
+        fi
+        if [[ -z $specialMounts || $specialMounts != "$lastSpecialMounts" ]]; then
+          source ${config.system.build.earlyMountScript}
+          if [[ -d /run/nixos ]] && (( _localstatus == 0 )); then
+            readSpecialMounts
+            printf '%s\n' "$specialMounts" > /run/nixos/special-mounts
+          fi
+        fi
       '';
     })
   ];

@@ -112,6 +112,11 @@ behaviour, not output:
   toplevel that was deleted as a whole, by hand and without `systemctl daemon-reload`.
   `tests/vm-reload.nix` runs a `daemon-reload` after each of its switches and checks that it
   changes nothing systemd knows of its units.
+- The activation script remounts the special file systems (`/dev`, `/proc`, `/run`, …) on every
+  switch, with two processes each (~15 ms). The option's snippet records what the kernel reports
+  for them afterwards (`/proc/self/mountinfo`: ids and options) in `/run/nixos/special-mounts`, and
+  remounts all of them unless that and the script with the configured options are still the same.
+  Not covered: sizes in percent after the machine's memory changed.
 - What a switch does to bring units to the configured state doesn't depend on either: it's planned
   from the active units and the old and new unit files before the reexecution and reload
   (restarting changed units, starting active targets again, which starts what they want that was

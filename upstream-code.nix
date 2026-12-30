@@ -102,6 +102,16 @@
       ];
     }
     {
+      # Remounts the special file systems, which it doesn't if they're as it left them
+      options = [ "switchToConfiguration" ];
+      file = "nixos/modules/system/activation/activation-script.nix";
+      range = {
+        from = "    system.activationScripts.specialfs = .*";
+        to = "    '';";
+      };
+      known = [ "8bad71bd145cfd943eb85f95cbf218f88c3e134451928b4a7a01aece4bb76299" ];
+    }
+    {
       # patches/systemd-boot-builder.patch applies to it
       options = [ "systemdBoot" ];
       file = "nixos/modules/system/boot/loader/systemd-boot/systemd-boot-builder.py";
