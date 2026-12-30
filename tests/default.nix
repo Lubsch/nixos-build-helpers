@@ -376,6 +376,7 @@ let
     };
     vm = pkgs.callPackage ./vm.nix { overlay = false; };
     vm-overlay = pkgs.callPackage ./vm.nix { overlay = true; };
+    vm-reload = pkgs.callPackage ./vm-reload.nix { };
     vm-packages-dbus = pkgs.callPackage ./vm-packages.nix { implementation = "dbus"; };
     vm-packages-broker = pkgs.callPackage ./vm-packages.nix { implementation = "broker"; };
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };

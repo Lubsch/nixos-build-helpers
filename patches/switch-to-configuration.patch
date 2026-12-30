@@ -1,6 +1,6 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -1323,6 +1323,196 @@ fn collect_unit_changes(
+@@ -1333,6 +1333,300 @@ fn collect_unit_changes(
      Ok(())
  }
  
@@ -181,6 +181,110 @@
 +    }
 +}
 +
++/// Exists from before the activation until systemd has loaded the units of the new system, so that
++/// the switch after an interrupted one reloads: /run/current-system is new then, systemd's units
++/// are old.
++const RELOAD_PENDING_FILE: &str = "/run/nixos/daemon-reload-pending";
++
++/// Generators that read nothing in /etc but what `system_manager_inputs_changed` compares
++const KNOWN_GENERATORS: &[&str] = &["env-generator", "zram-generator"];
++
++/// Whether anything a daemon-reload of the system manager reads changed with the toplevel, or
++/// since the last one: units, generators and what those read. On doubt: changed.
++fn system_manager_inputs_changed(
++    systemd: &Proxy<'_, &LocalConnection>,
++    old_toplevel: &Path,
++    toplevel: &Path,
++) -> bool {
++    let (unit_path, loaded) = match (systemd.unit_path(), systemd.units_load_timestamp()) {
++        (Ok(unit_path), Ok(loaded)) => (unit_path, loaded),
++        (Err(err), _) | (_, Err(err)) => {
++            log::debug!("Failed to read systemd's search path, reloading: {err}");
++            return true;
++        }
++    };
++
++    // The units' directory and systemd's own have to be the same ones, not only have the same
++    // contents: systemd remembers the paths of drop-ins in the store, and the old ones may be
++    // garbage collected.
++    for path in ["systemd/lib/systemd", "etc/systemd/system"] {
++        match (old_toplevel.join(path).canonicalize(), toplevel.join(path).canonicalize()) {
++            (Ok(old), Ok(new)) if old == new => {}
++            _ => {
++                log::debug!("{path} changed, reloading systemd");
++                return true;
++            }
++        }
++    }
++
++    let etc = ["etc/systemd/system-generators", "etc/systemd/system-environment-generators"];
++    let known = etc.iter().all(|dir| match std::fs::read_dir(toplevel.join(dir)) {
++        Ok(entries) => entries.into_iter().all(|entry| {
++            entry.is_ok_and(|e| KNOWN_GENERATORS.iter().any(|known| e.file_name() == *known))
++        }),
++        Err(err) => err.kind() == std::io::ErrorKind::NotFound,
++    });
++    // Settings and generators, then what systemd's generators read
++    let compared: &[&str] = if known {
++        &[
++            "etc/systemd",
++            "etc/fstab",
++            "etc/crypttab",
++            "etc/veritytab",
++            "etc/integritytab",
++            "etc/clonetab",
++            "etc/system-update",
++            "etc/locale.conf",
++            "etc/environment",
++            "etc/kernel",
++        ]
++    } else {
++        &["etc"]
++    };
++    if let Some(path) = compared
++        .iter()
++        .find(|path| differs(&old_toplevel.join(path), &toplevel.join(path)))
++    {
++        log::debug!("{path} changed, reloading systemd");
++        return true;
++    }
++
++    // Units outside of the toplevel, e.g. by `systemctl edit --runtime`: changed since systemd
++    // loaded its units? (It writes the generators' and transient units itself.)
++    unit_path
++        .iter()
++        .filter(|dir| {
++            !dir.starts_with("/nix/store/")
++                && *dir != "/etc/systemd/system"
++                && !dir.starts_with("/run/systemd/generator")
++                && *dir != "/run/systemd/transient"
++        })
++        .any(|dir| {
++            let changed = modified_since(Path::new(dir), loaded, 0);
++            if changed {
++                log::debug!("{dir} changed, reloading systemd");
++            }
++            changed
++        })
++}
++
++/// Whether a file or directory, or anything in it, was changed after `since` (µs since 1970).
++fn modified_since(path: &Path, since: u64, depth: usize) -> bool {
++    use std::os::unix::fs::MetadataExt;
++    let meta = match std::fs::symlink_metadata(path) {
++        Ok(meta) => meta,
++        Err(err) => return err.kind() != std::io::ErrorKind::NotFound,
++    };
++    // ctime: mtime can be set, and a file moved here keeps it
++    if (meta.ctime() * 1_000_000 + meta.ctime_nsec() / 1000) as u64 >= since || depth > 8 {
++        return true;
++    }
++    meta.is_dir()
++        && std::fs::read_dir(path).map_or(true, |mut entries| {
++            entries.any(|e| e.map_or(true, |e| modified_since(&e.path(), since, depth + 1)))
++        })
++}
++
 +/// The binary the user manager of `uid` runs: the process in its unit's init.scope (cgroup v2).
 +/// Read as root: the user itself may not be allowed to read /proc/<pid>/exe of its manager.
 +fn user_manager_exe(uid: u32) -> Option<PathBuf> {
@@ -197,7 +301,7 @@
  /// Performs switch-to-configuration functionality for a single non-root user
  fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
      if Path::new(&parent_exe)
-@@ -1535,13 +1725,34 @@ fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
+@@ -1545,13 +1839,34 @@ fn do_user_switch(parent_exe: String) -> anyhow::Result<()> {
          print_units("NOT restarting", &units_to_skip);
      }
  
@@ -237,7 +341,68 @@
  
      print_units("reloading", &units_to_reload);
      for unit in units_to_reload.keys() {
-@@ -2419,7 +2630,8 @@ won't take effect until you reboot the system.
+@@ -2236,6 +2551,10 @@ won't take effect until you reboot the system.
+ 
+     let mut exit_code = 0;
+ 
++    let reload_pending = std::fs::exists(RELOAD_PENDING_FILE).unwrap_or(true);
++    std::fs::write(RELOAD_PENDING_FILE, "")
++        .with_context(|| format!("Failed to create {RELOAD_PENDING_FILE}"))?;
++
+     // Activate the new configuration (i.e., update /etc, make accounts, and so on).
+     eprintln!("activating the configuration...");
+     match std::process::Command::new(out.join("activate"))
+@@ -2365,24 +2684,34 @@ won't take effect until you reboot the system.
+         .reset_failed()
+         .context("Failed to reset failed units")?;
+ 
+-    // Make systemd reload its units.
+-    *systemd_is_reloading.borrow_mut() = true;
+-    _ = systemd.reload(); // we don't get a dbus reply here
+-    log::debug!("waiting for systemd reload to finish");
++    // Make systemd reload its units. Not needed when nothing a reload reads changed (~200 ms, with
++    // what systemd does after it).
++    if reload_pending
++        || restart_systemd
++        || system_manager_inputs_changed(&systemd, &old_toplevel, &toplevel)
++    {
++        *systemd_is_reloading.borrow_mut() = true;
++        _ = systemd.reload(); // we don't get a dbus reply here
++        log::debug!("waiting for systemd reload to finish");
+ 
+-    let mut reload_time_waited = Duration::from_secs(0);
+-    while *systemd_is_reloading.borrow() {
+-        _ = dbus_conn
+-            .process(DBUS_PROCESS_TIME)
+-            .context("Failed to process dbus messages")?;
+-        reload_time_waited += DBUS_PROCESS_TIME;
+-        if reload_time_waited >= DAEMON_RELOAD_TIMEOUT {
+-            anyhow::bail!(
+-                "systemd daemon reload failed, timeout after {:?}",
+-                DAEMON_RELOAD_TIMEOUT
+-            );
++        let mut reload_time_waited = Duration::from_secs(0);
++        while *systemd_is_reloading.borrow() {
++            _ = dbus_conn
++                .process(DBUS_PROCESS_TIME)
++                .context("Failed to process dbus messages")?;
++            reload_time_waited += DBUS_PROCESS_TIME;
++            if reload_time_waited >= DAEMON_RELOAD_TIMEOUT {
++                anyhow::bail!(
++                    "systemd daemon reload failed, timeout after {:?}",
++                    DAEMON_RELOAD_TIMEOUT
++                );
++            }
+         }
++    } else {
++        log::debug!("units unchanged, not reloading systemd");
+     }
++    remove_file_if_exists(RELOAD_PENDING_FILE)
++        .with_context(|| format!("Failed to remove {RELOAD_PENDING_FILE}"))?;
+ 
+     dbus_conn
+         .remove_match(reloading_token)
+@@ -2429,7 +2758,8 @@ won't take effect until you reboot the system.
                      .context("Failed to get full path to /proc/self/exe")?;
  
                  log::debug!("Performing user switch for {name}");
@@ -247,7 +412,7 @@
                      .uid(uid)
                      .gid(metadata.gid())
                      .env_clear()
-@@ -2427,7 +2639,11 @@ won't take effect until you reboot the system.
+@@ -2437,7 +2767,11 @@ won't take effect until you reboot the system.
                      .env("__NIXOS_SWITCH_TO_CONFIGURATION_PARENT_EXE", &myself)
                      .env("TOPLEVEL", &toplevel)
                      .env("OLD_TOPLEVEL", &old_toplevel)
@@ -260,7 +425,7 @@
                      .spawn()
                      .with_context(|| format!("Failed to spawn user activation for {name}"))?
                      .wait()
-@@ -2608,7 +2824,9 @@ won't take effect until you reboot the system.
+@@ -2618,7 +2952,9 @@ won't take effect until you reboot the system.
      // Wait for events from systemd to settle. process() will return true if we have received any
      // messages on the bus.
      let mut waited = Duration::from_millis(0);

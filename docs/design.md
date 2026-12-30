@@ -66,7 +66,7 @@ behaviour, not output:
 
 | option | replaces | saves per switch |
 |---|---|---|
-| `switchToConfiguration` | `switch-to-configuration` (patched, `patches/switch-to-configuration.patch`) | ~240 ms, ~140 ms more when systemd didn't change, ~70 ms more when nothing the user manager loads did |
+| `switchToConfiguration` | `switch-to-configuration` (patched, `patches/switch-to-configuration.patch`) | ~240 ms, ~140 ms more when systemd didn't change, ~70 ms more when nothing the user manager loads did, ~200 ms more when nothing the system manager loads did |
 | `systemdBoot` | systemd-boot's installer (patched builder, `patches/systemd-boot-builder.patch`) | ~30 ms (one third of the installer), more on a real ESP |
 | `wrappers` | the script of `suid-sgid-wrappers.service` (upstream's, behind a check) | ~65-110 ms when the wrappers didn't change |
 
@@ -93,6 +93,25 @@ behaviour, not output:
   reloads. Not covered, since no switch changes them: units edited in `~/.config/systemd/user`
   (or other profiles) without `systemctl --user daemon-reload`, which a switch used to pick up.
   Generators added through NixOS that read other files would need to be listed here.
+- Upstream reloads the system manager on every switch (~150 ms, and ~50 ms in which it applies all
+  units' cgroup settings again, before it answers). The patch does it only when it was reexecuted
+  or something a reload reads changed:
+  - `/etc/systemd/system` or systemd's own directory is another store path. The same contents aren't
+    enough: systemd remembers the paths of drop-ins in the store, where the old ones may be
+    garbage collected.
+  - The rest of `/etc/systemd` (`system.conf`, generators, presets) or a file systemd's generators
+    read (`fstab`, `crypttab`, `locale.conf`, …) has other contents. A generator that isn't in
+    `KNOWN_GENERATORS` may read anything, so then all of `/etc` is compared.
+  - In a directory of the search path outside of the toplevel (`/run/systemd/system`,
+    `/etc/systemd/system.control`, …), something was changed (ctime) since systemd last loaded its
+    units.
+  - The last switch didn't get to its reload: `/run/nixos/daemon-reload-pending` exists from before
+    the activation until systemd knows the new units.
+
+  If any of it can't be read, it reloads. Not covered: a search path directory outside of the
+  toplevel that was deleted as a whole, by hand and without `systemctl daemon-reload`.
+  `tests/vm-reload.nix` runs a `daemon-reload` after each of its switches and checks that it
+  changes nothing systemd knows of its units.
 - What a switch does to bring units to the configured state doesn't depend on either: it's planned
   from the active units and the old and new unit files before the reexecution and reload
   (restarting changed units, starting active targets again, which starts what they want that was

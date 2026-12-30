@@ -62,7 +62,7 @@ These make the switch itself faster, and change its behaviour in small ways. Rea
 
 | option | |
 |---|---|
-| `switchToConfiguration` | waits less for systemd, and leaves user managers alone that nothing changed for |
+| `switchToConfiguration` | waits less for systemd, and doesn't reload systemd or user managers that nothing changed for |
 | `systemdBoot` | a systemd-boot installer that starts fewer processes |
 | `wrappers` | keeps the setuid wrappers when they didn't change |
 
