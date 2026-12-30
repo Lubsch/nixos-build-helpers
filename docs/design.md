@@ -257,18 +257,26 @@ What the options achieve:
 - `fewerDerivations` saves ~0.1 s per level it removes (up to 3 for an /etc change). The
   build itself after an /etc edit takes 0.3 s with `nix build`, 0.6 s with `iets build`.
 - `buildEnv` saves ~0.2 s per package change.
-- `buildEnv` and `fixDependencies` read upstream's values by evaluating the system a second time
-  without our options (`extendModules`, sharing `pkgs`). That costs ~0.1 s of evaluation with
-  iets, 0.2–0.5 s with nix 2.34, which can outweigh `buildEnv` alone.
+- Evaluation takes about as long as without the options: all build options add 0.2% function
+  calls (`NIX_SHOW_STATS=1`, desktop configuration).
 - What remains is mostly nix's overhead per derivation (scheduling, sandbox setup), so having
   fewer derivations is the next lever.
 
 ## Wrapping instead of copying
 
-The module evaluates the system once more without its own options (`extendModules`, sharing
-`pkgs`, ~0.1 s) and wraps upstream's values: `buildEnv` only swaps the build command of upstream's
+The module wraps upstream's values: `buildEnv` only swaps the build command of upstream's
 `system.path`, `fixDependencies` changes only what `config.system.path` interpolates to. Changes in
 nixpkgs (another `postBuild` step, another module referring to `system.path`) carry over.
+
+Upstream's value has to come from somewhere once we replace it:
+- `system.path` is replaced with the option's `apply`, which gets upstream's value.
+- The /etc overlay's activation commands, nixos-init's bootspec fields and systemd-boot's installer
+  are read from the option's definitions, leaving out those from our files (`upstreamBuild` in
+  `modules/common.nix`).
+- `wrappers` reads the script from the definitions of its service.
+
+Evaluating the system once more without our options (`extendModules`, sharing `pkgs`) would be
+simpler, but repeats much of the evaluation: 14–24% more function calls.
 
 ## Future: a rewrite of the systemd-boot installer
 

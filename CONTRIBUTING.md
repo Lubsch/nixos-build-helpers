@@ -145,7 +145,7 @@ Three variants are compared: `upstream` (nixpkgs), `previous` (this repository a
 - `rebuild` times what you wait for after a small change to an already built system:
   evaluating the system, then `nix build` of the toplevel. Every run makes a unique change, so
   everything depending on it is really rebuilt:
-  `etc` edits a file in /etc, `package` adds a package, `unit` edits a service.
+  `etc` edits a file in /etc, `package` adds a package, `unit` edits a service, `kernel` changes a kernel parameter (only the toplevel).
   Runs of all variants are interleaved in shuffled order, to spread machine drift over them.
   The number of derivations a change rebuilds is counted once per combination (it's
   deterministic). Measured are upstream, every option of the current version alone, and all

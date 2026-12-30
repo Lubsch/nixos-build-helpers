@@ -52,6 +52,16 @@
       known = [ "482d461bba6a0a21e513228fefff11ebc6afcd014bcf6842fa253842600e78f1" ];
     }
     {
+      # The activation commands of the /etc overlay, in which it replaces the paths of /etc
+      options = [ "fewerDerivations" ];
+      file = "nixos/modules/system/etc/etc.nix";
+      range = {
+        from = "    system.build.etcActivationCommands =";
+        to = "    system.build.etcBasedir =.*";
+      };
+      known = [ "816704c001f3e7da6ff031e96115af7330cf5b572c97094147d7cc6753bbe828" ];
+    }
+    {
       # The install-info loop that buildEnv runs in one process (src/install_info.rs)
       options = [ "buildEnv" ];
       file = "nixos/modules/misc/documentation.nix";

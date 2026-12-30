@@ -4,7 +4,7 @@
   lib,
   pkgs,
   modulesPath,
-  extendModules,
+  options,
   nixosBuildHelpersUpstreamCode,
   ...
 }:
@@ -13,19 +13,58 @@ let
   nixos-build-helpers = pkgs.buildPackages.callPackage ../package.nix { };
   exe = lib.getExe nixos-build-helpers;
 
-  # This system without any of our overrides. It shares `pkgs`, so evaluating values from it is
-  # cheap. Wrapping upstream's values instead of copying their definitions keeps us in sync with
-  # nixpkgs, e.g. system.path's postBuild or modules adding to services.dbus.packages.
-  upstreamSystem = extendModules {
-    modules = [
-      # Stronger than mkForce, so that this also works on variants that mkForce our options.
-      (lib.mkOverride 1 {
-        nixosBuildHelpers = lib.mapAttrs (_: _: false) cfg;
-        nixpkgs.pkgs = pkgs;
-      })
-    ];
-  };
-  upstream = upstreamSystem.config;
+  # We wrap upstream's values instead of copying their definitions, to stay in sync with nixpkgs,
+  # e.g. with system.path's postBuild.
+  # They come from what the modules other than ours define for an option: evaluating the system once
+  # more without our options (extendModules) would add ~14% to the evaluation. Our
+  # definitions of that option must have their conditions inside (`x = mkIf …`, not
+  # `mkIf … { x = …; }`): the conditions depend on this.
+  # The values in a definition with mkIf and mkMerge. Others (mkForce, …) keep their `_type`.
+  withoutConditions =
+    v:
+    {
+      "if" = lib.optionals v.condition (withoutConditions v.content);
+      merge = lib.concatMap withoutConditions v.contents;
+    }
+    .${v._type or ""} or [ v ];
+  isOthers = d: !lib.hasPrefix "${toString ./.}/" (toString d.file);
+  definitionsOfOthers = option: map (d: d.value) (lib.filter isOthers option.definitionsWithLocations);
+  # system.build.<name> as the other modules define it
+  upstreamBuild =
+    name:
+    (lib.mergeDefinitions [ "system" "build" name ] lib.types.unspecified (
+      map (d: {
+        inherit (d) file;
+        value = d.value.${name};
+      }) (lib.filter (d: isOthers d && d.value ? ${name}) options.system.build.definitionsWithLocations)
+    )).mergedValue;
+  # The script of suid-sgid-wrappers.service as the other modules define it. null if there's no such
+  # service, or if a module defines it in a way that only the module system can evaluate.
+  upstreamWrappersScript =
+    let
+      defs = lib.concatMap (
+        d:
+        map (value: {
+          inherit (d) file;
+          inherit value;
+        }) (withoutConditions d.value.suid-sgid-wrappers)
+      ) (
+        lib.filter (
+          d: isOthers d && d.value ? suid-sgid-wrappers
+        ) options.systemd.services.definitionsWithLocations
+      );
+      isPlain = v: lib.isAttrs v && !(v ? imports || v ? config || v ? options || v ? _type);
+    in
+    if defs == [ ] || !lib.all (d: isPlain d.value) defs then
+      null
+    else
+      (lib.mergeDefinitions [ "systemd" "services" "suid-sgid-wrappers" "script" ] lib.types.lines (
+        map (d: {
+          inherit (d) file;
+          value = d.value.script;
+        }) (lib.filter (d: d.value ? script) defs)
+      )).mergedValue;
+  upstreamPath = lib.head options.system.path.definitions; # (system-path.nix changes it with `apply`)
 
   upstreamCode = nixosBuildHelpersUpstreamCode;
   overlay = config.system.etc.overlay.enable;
@@ -49,18 +88,19 @@ let
       {
         options = [ "buildEnv" ];
         changed =
-          builtins.match upstreamBuildEnvCommand upstream.system.path.drvAttrs.buildCommand or "" == null;
+          builtins.match upstreamBuildEnvCommand upstreamPath.drvAttrs.buildCommand or "" == null;
         what = "the build command of buildEnv";
       }
       {
         # The stamp records the directory upstream's script made, by its variable.
         options = [ "wrappers" ];
         changed =
-          upstream.systemd.services ? suid-sgid-wrappers
+          config.security.enableWrappers
           && !(
-            lib.hasInfix "wrapperDir=$(mktemp --directory" upstreamWrappersScript
+            upstreamWrappersScript != null
+            && lib.hasInfix "wrapperDir=$(mktemp --directory" upstreamWrappersScript
             && lib.all (w: !w.enable || lib.hasInfix "\"$wrapperDir/${w.program}\"" upstreamWrappersScript) (
-              lib.attrValues upstream.security.wrappers
+              lib.attrValues config.security.wrappers
             )
           );
         what = "the suid-sgid-wrappers script";
@@ -76,24 +116,19 @@ let
           );
         what = "the fields of nixos-init's bootspec extension (${toString nixosInitBootspecFields})";
       }
-      {
-        # The image is all that the remount needs (e.g. nixpkgs#533343 removes the comparison).
-        options = [ "fewerDerivations" ];
-        changed = overlay && !lib.hasInfix overlayActivation.placeholders.image overlayActivation.commands;
-        what = "the activation commands of the /etc overlay";
-      }
     ];
   inUpstreamPostBuild =
     snippet:
     lib.hasInfix (builtins.unsafeDiscardStringContext snippet) (
-      builtins.unsafeDiscardStringContext upstream.system.path.drvAttrs.postBuild
+      builtins.unsafeDiscardStringContext upstreamPath.drvAttrs.postBuild
     );
   # The shape of upstream's build command for buildEnv, which we replace.
   upstreamBuildEnvCommand = builtins.unsafeDiscardStringContext "${pkgs.buildPackages.perl}/bin/perl -w ${builtins.storeDir}/[a-z0-9]{32}-builder.pl\neval \"\\$postBuild\"\n";
-  upstreamWrappersScript = upstream.systemd.services.suid-sgid-wrappers.script;
   # fewerDerivations with the overlay: the fields of nixos-init's bootspec extension upstream.
-  nixosInitBootspecFields = lib.attrNames (
-    upstream.boot.bootspec.extensions."org.nixos.nixos-init.v1" or { }
+  nixosInitBootspecFields = lib.unique (
+    lib.concatMap (
+      d: lib.concatMap lib.attrNames (withoutConditions (d."org.nixos.nixos-init.v1" or { }))
+    ) (definitionsOfOthers options.boot.bootspec.extensions)
   );
 
   # Per option, what this nixpkgs changed
@@ -107,29 +142,6 @@ let
   enabled = lib.mapAttrs (
     option: wanted: wanted && (cfg.allowUpstreamChanges || changesOf option == [ ])
   ) wantedOptions;
-
-  # Upstream's overlay activation snippet, with placeholders for the paths of /etc. Taken from the
-  # system without our options, so that neither upstream's /etc (all its builders) has to be
-  # evaluated, nor the snippet copied.
-  overlayActivation = rec {
-    placeholders = {
-      etc = "@nixosBuildHelpers-etc@";
-      image = "@nixosBuildHelpers-etc-metadata-image@";
-      basedir = "@nixosBuildHelpers-etc-basedir@";
-    };
-    commands =
-      (upstreamSystem.extendModules {
-        modules = [
-          {
-            system.build = {
-              etc = lib.mkForce { outPath = placeholders.etc; };
-              etcMetadataImage = lib.mkForce placeholders.image;
-              etcBasedir = lib.mkForce placeholders.basedir;
-            };
-          }
-        ];
-      }).config.system.build.etcActivationCommands;
-  };
 
   # With fewerDerivations, the activation script finds /etc through the toplevel at run time, so
   # that it doesn't depend on (and isn't rebuilt with) /etc. Resolved to the store paths
@@ -170,13 +182,14 @@ in
     inherit
       nixos-build-helpers
       exe
-      upstream
+      upstreamPath
+      upstreamBuild
+      upstreamWrappersScript
       upstreamCode
       enabled
       changesOf
       wantedOptions
       overlay
-      overlayActivation
       atActivation
       postBuildTools
       ;

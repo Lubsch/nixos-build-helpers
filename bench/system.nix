@@ -62,6 +62,8 @@ let
       script = "echo ${salt}";
       wantedBy = [ "multi-user.target" ];
     };
+    # Change a kernel parameter: neither /etc nor system.path, only the toplevel
+    kernel.boot.kernelParams = [ "nbh-bench=${salt}" ];
   };
   extra = [ variantModule ] ++ lib.optional (scenario != null) scenarios.${scenario};
 

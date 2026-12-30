@@ -12,27 +12,36 @@ let
   inherit (nixosBuildHelpersCommon)
     enabled
     overlay
-    overlayActivation
+    upstreamBuild
     atActivation
     ;
 
-  # Upstream's snippet, with the paths of /etc replaced
+  # Upstream's snippet, with the paths of /etc replaced, and without depending on them
   overlayActivationCommands =
     let
-      inherit (overlayActivation) placeholders commands;
+      inherit (config.system.build) etc etcMetadataImage etcBasedir;
+      plain = s: builtins.unsafeDiscardStringContext "${s}";
+      commands = upstreamBuild "etcActivationCommands";
     in
-    builtins.replaceStrings
-      [
-        "${placeholders.etc}/etc"
-        placeholders.image
-        placeholders.basedir
-      ]
-      [
-        atActivation.etc
-        atActivation.image
-        atActivation.basedir
-      ]
-      commands;
+    builtins.appendContext
+      (builtins.replaceStrings
+        [
+          "${plain etc}/etc"
+          (plain etcMetadataImage)
+          (plain etcBasedir)
+        ]
+        [
+          atActivation.etc
+          atActivation.image
+          atActivation.basedir
+        ]
+        (plain commands)
+      )
+      (
+        removeAttrs (builtins.getContext commands) (
+          lib.attrNames (builtins.getContext "${etc}${etcMetadataImage}${etcBasedir}")
+        )
+      );
 
   # Text that refers to no store paths can be written at evaluation time, without a derivation.
   # (Not if it mentions store paths without context: a derivation would find those references.)
@@ -76,15 +85,22 @@ in
       '';
     })
 
+    # The conditions are inside of what upstreamBuild and nixosInitBootspecFields read, which they depend on.
+    {
+      system.build = lib.optionalAttrs overlay {
+        etcActivationCommands = mkIf enabled.fewerDerivations (mkForce overlayActivationCommands);
+      };
+      boot.bootspec.extensions."org.nixos.nixos-init.v1" =
+        mkIf (enabled.fewerDerivations && overlay) {
+          etc_metadata_image = mkForce null;
+          etc_basedir = mkForce null;
+        };
+    }
+
     (mkIf (enabled.fewerDerivations && overlay) {
-      system.build.etcActivationCommands = mkForce overlayActivationCommands;
 
       # nixos-init's bootspec extension refers to /etc. Add those paths in the toplevel builder,
       # so that boot.json's derivation doesn't depend on /etc.
-      boot.bootspec.extensions."org.nixos.nixos-init.v1" = {
-        etc_metadata_image = mkForce null;
-        etc_basedir = mkForce null;
-      };
       boot.bootspec.writer = mkForce ''
         ${options.boot.bootspec.writer.default}
         ${lib.getExe pkgs.buildPackages.jq} --sort-keys \

@@ -83,4 +83,6 @@ version also has to select what our builder does. So far, nothing needs that.
 - Only this repository's `upstream` check notices, not the module in a system with another nixpkgs:
   a use of `system.path` in a NixOS module that has none so far (`fixDependencies`), and changes
   to stdenv's setup (`buildEnv`).
+- If nixpkgs or another module gives `system.path` an `apply` of its own, evaluation fails ("already
+  declared"), instead of the option being off.
 - aarch64-linux evaluates the same code, but isn't tested.

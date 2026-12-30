@@ -7,11 +7,11 @@
   ...
 }:
 let
-  inherit (lib) mkIf mkForce mkEnableOption;
+  inherit (lib) mkIf mkEnableOption;
   inherit (nixosBuildHelpersCommon)
     enabled
     exe
-    upstream
+    upstreamPath
     upstreamCode
     postBuildTools
     ;
@@ -26,7 +26,7 @@ let
   # system.path as it's built: upstream's, with buildEnv by our builder.
   systemPath =
     if enabled.buildEnv then
-      upstream.system.path.overrideAttrs (
+      upstreamPath.overrideAttrs (
         old:
         {
           buildCommand = ''
@@ -38,10 +38,10 @@ let
             mimeUpdateByUs
           ] old.postBuild;
         }
-        // lib.optionalAttrs (canSkipStdenv upstream.system.path) withoutStdenv
+        // lib.optionalAttrs (canSkipStdenv upstreamPath) withoutStdenv
       )
     else
-      upstream.system.path;
+      upstreamPath;
 
   # Run a buildCommand without stdenv's setup, which takes ~35 ms of system.path's build: what of
   # it a buildCommand without inputs sees, i.e. its shell options, exports and PATH (see
@@ -109,13 +109,20 @@ in
     fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. Services that were restarted on every package change because they referred to it (polkit's restartTriggers, accounts-daemon's XDG_DATA_DIRS) aren't anymore (see docs/design.md)";
   };
 
+  options.system.path = lib.mkOption {
+    apply =
+      path:
+      if enabled.fixDependencies then
+        systemPathAtRunTime
+      else if enabled.buildEnv then
+        systemPath
+      else
+        path;
+  };
+
   config = lib.mkMerge [
-    (mkIf (enabled.buildEnv && !enabled.fixDependencies) {
-      system.path = mkForce systemPath;
-    })
 
     (mkIf enabled.fixDependencies {
-      system.path = mkForce systemPathAtRunTime;
       # The real one, e.g. for `nix build .#nixosConfigurations.<name>.config.system.build.systemPath`
       system.build.systemPath = systemPath;
       # Upstream's builder linked config.system.path, i.e. /run/current-system/sw, before this.

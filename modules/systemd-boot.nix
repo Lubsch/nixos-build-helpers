@@ -10,7 +10,7 @@ let
   inherit (lib) mkIf mkForce mkEnableOption;
   inherit (nixosBuildHelpersCommon)
     enabled
-    upstream
+    upstreamBuild
     ;
 
   # Upstream's systemd-boot installer with ../patches/systemd-boot-builder.patch applied to its
@@ -24,7 +24,7 @@ let
       "out"
       "lib"
     ];
-    upstreamInstaller = upstream.system.build.installBootLoader;
+    upstreamInstaller = upstreamBuild "installBootLoader";
     nativeBuildInputs = [ pkgs.buildPackages.patch ];
   } ''
     fail() {
@@ -59,11 +59,10 @@ in
     systemdBoot = mkEnableOption "a patched systemd-boot installer that starts fewer processes (no nix-env, check-mountpoints or an empty copy-extra-files script; bootctl only when the systemd package changes) and runs byte-compiled. Unlike the other options, this changes behaviour (see docs/design.md)";
   };
 
-  config = lib.mkMerge [
-    (mkIf (enabled.systemdBoot && config.boot.loader.systemd-boot.enable) {
-      system.build.installBootLoader = mkForce systemdBootInstaller;
-      # For the VM test, which compares what both write to the ESP.
-      system.build.upstreamInstallBootLoader = upstream.system.build.installBootLoader;
-    })
-  ];
+  # The condition is inside of what upstreamBuild reads, which it depends on.
+  config.system.build = lib.optionalAttrs config.boot.loader.systemd-boot.enable {
+    installBootLoader = mkIf enabled.systemdBoot (mkForce systemdBootInstaller);
+    # For the VM test, which compares what both write to the ESP.
+    upstreamInstallBootLoader = mkIf enabled.systemdBoot (upstreamBuild "installBootLoader");
+  };
 }

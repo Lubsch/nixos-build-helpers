@@ -237,7 +237,7 @@ def main() -> None:
     p.add_argument("--flake", help="benchmark <flake>#nixosConfigurations.<name> instead")
     p.add_argument("--name")
     p.add_argument("--runs", type=int)
-    p.add_argument("--scenario", nargs="+", default=["etc", "package", "unit"])
+    p.add_argument("--scenario", nargs="+", default=["etc", "package", "unit", "kernel"])
     p.add_argument("--combo", nargs="+", help='only these, by name, e.g. upstream "current: buildEnv"')
     p.add_argument("--nix", default="nix", help="client for the timed eval and build, e.g. iets")
     p.add_argument("--previous-rev", default="5bf9b2448fec9be887e90040f345446b393df24d")

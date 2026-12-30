@@ -4,16 +4,16 @@ A NixOS module that makes `nixos-rebuild` faster. The parts of a system that are
 every change (/etc, systemd units, `system.path`) are built by one Rust program instead of
 bash, Perl and Python, with the [same output](docs/compatibility.md).
 
-| change | nixpkgs | all build options |
-|---|---|---|
-| edit a file in /etc | 2.2 s | 1.6 s |
-| add a package | 4.8 s | 2.5 s |
-| edit a service | 3.6 s | 1.8 s |
+| change | iets: nixpkgs | all build options | nix: nixpkgs | all build options |
+|---|---|---|---|---|
+| edit a file in /etc | 2.6 s | 1.9 s | 5.8 s | 5.2 s |
+| add a package | 5.2 s | 2.3 s | 8.4 s | 5.4 s |
+| edit a service | 4.1 s | 2.0 s | 7.5 s | 5.2 s |
+| change a kernel parameter | 1.8 s | 1.8 s | 5.0 s | 5.2 s |
 
-Evaluation (~0.9 s, with iets) and build, on a small desktop configuration with
-`system.etc.overlay`, median of 5 on an i5-1235U. With nix instead of iets, evaluation takes ~5 s
-and the options add ~0.6 s to it, so less is saved: 6.6 → 6.4 s for /etc, 9.4 → 7.4 s for a
-package, 8.1 → 6.7 s for a service (measured without `fewerDerivations`).
+Evaluation (~1 s with iets, ~5 s with nix; the options hardly change it) and build, on a small
+desktop configuration with `system.etc.overlay`, on an i5-1235U. Medians of 4 to 9 runs, which
+vary by ~5%. The last change touches neither /etc nor `system.path`, so there is nothing to save.
 [More measurements](docs/design.md#builders-measurements).
 
 ## Installation

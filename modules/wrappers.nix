@@ -9,7 +9,7 @@ let
   inherit (lib) mkIf mkForce mkEnableOption;
   inherit (nixosBuildHelpersCommon)
     enabled
-    upstream
+    upstreamWrappersScript
     ;
 
   # suid-sgid-wrappers: upstream's script, skipped when the wrappers it would create are in place.
@@ -22,7 +22,6 @@ let
   # changed or new wrapper, a reboot (/run is a tmpfs) or a run without this option (a new
   # directory) makes it run again. Not restored by a skip: a wrapper whose mode, owner or contents
   # someone changed by hand (deleting one is noticed).
-  upstreamWrappersScript = upstream.systemd.services.suid-sgid-wrappers.script;
   wrappersDir = config.security.wrapperDir;
   wrappersStamp = "${dirOf wrappersDir}/.nixos-build-helpers-stamp";
   wrapperPrograms = map (w: w.program) (
@@ -55,9 +54,9 @@ in
     wrappers = mkEnableOption "skipping upstream's suid-sgid-wrappers script when the wrappers it would create are in place (every switch restarts it: ~65-110 ms). Unlike most options, this changes behaviour: a switch no longer restores a wrapper changed by hand (see docs/design.md)";
   };
 
-  config = lib.mkMerge [
-    (mkIf (enabled.wrappers && upstream.systemd.services ? suid-sgid-wrappers) {
-      systemd.services.suid-sgid-wrappers.script = mkForce wrappersScript;
-    })
-  ];
+  # The condition is inside of what upstreamWrappersScript reads, which it depends on.
+  config.systemd.services.suid-sgid-wrappers =
+    mkIf (enabled.wrappers && config.security.enableWrappers) {
+      script = mkForce wrappersScript;
+    };
 }
