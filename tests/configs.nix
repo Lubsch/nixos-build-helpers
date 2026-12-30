@@ -25,6 +25,9 @@ in
     {
       imports = [ base ];
 
+      # In boot.json, which fewerDerivations passes through the shell
+      boot.bootspec.extensions."org.example.quoting".text = "it's \"quoted\" $out `id` \\ %s ü\n";
+
       environment.etc = {
         "nbh/text".text = "hello";
         "nbh/dash".text = "-"; # a bare '-' needs escaping in a composefs dump

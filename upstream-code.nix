@@ -145,16 +145,4 @@
       "213c3476220b9d19c51832a8859a00116483db3f5b87d73db574fc47cd87b522" # 2026-12: polkit's restartTriggers over several lines
     ];
   };
-
-  # fewerDerivations with the /etc overlay: the fields of nixos-init's bootspec extension. Two refer
-  # to /etc, which the toplevel's builder adds instead; a new one might refer to it too.
-  nixosInitBootspecFields = [
-    "env_binary"
-    "etc_basedir"
-    "etc_metadata_image"
-    "firmware"
-    "modprobe_binary"
-    "nix_store_mount_opts"
-    "sh_binary"
-  ];
 }

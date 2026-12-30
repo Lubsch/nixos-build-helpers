@@ -41,7 +41,9 @@ level costs ~0.1 s, mostly nix's scheduling, even when the build itself takes mi
 - The activation script finds /etc (with the overlay: the metadata image and basedir) through
   `$systemConfig` at run time, instead of having their store paths built in. The overlay
   snippet is still upstream's, with only those paths replaced.
-- boot.json gets nixos-init's /etc paths added in the toplevel builder.
+- `boot.json`'s input is part of the toplevel's commands, instead of a derivation that every new
+  kernel, initrd or kernel parameter rebuilds. The commands are still upstream's: we load its
+  `bootspec.nix` with a `writeText` that puts the text there.
 - With `systemdUnits`, the units' derivation writes the unit files itself, into a second output
   (`system-units-files`), instead of one derivation per unit. The units still link there, i.e.
   outside of systemd's search path, so systemd sees them as before (e.g. as "linked"; the VM
@@ -49,7 +51,7 @@ level costs ~0.1 s, mostly nix's scheduling, even when the build itself takes mi
   whose `unit` was set to something else than upstream's derivation of their `text` are linked
   as before. This costs ~100 KiB per generation instead of sharing unchanged units.
 
-So `activate` and `boot.json` no longer depend on /etc: after editing a plain /etc file, only
+So `activate` no longer depends on /etc, and `boot.json` has no derivation: after editing a plain /etc file, only
 /etc and the toplevel are built, and after editing a service, its script, the units, /etc and
 the toplevel.
 
@@ -280,8 +282,7 @@ nixpkgs (another `postBuild` step, another module referring to `system.path`) ca
 
 Upstream's value has to come from somewhere once we replace it:
 - `system.path` is replaced with the option's `apply`, which gets upstream's value.
-- The /etc overlay's activation commands, nixos-init's bootspec fields and systemd-boot's installer
-  are read from the option's definitions, leaving out those from our files (`upstreamBuild` in
+- The /etc overlay's activation commands and systemd-boot's installer are read from the option's definitions, leaving out those from our files (`upstreamBuild` in
   `modules/common.nix`).
 - `wrappers` reads the script from the definitions of its service.
 

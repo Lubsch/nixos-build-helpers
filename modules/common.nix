@@ -104,27 +104,9 @@ let
           );
         what = "the suid-sgid-wrappers script";
       }
-      {
-        # A field added upstream might refer to /etc again.
-        options = [ "fewerDerivations" ];
-        changed =
-          overlay
-          && !(
-            lib.elem "etc_metadata_image" nixosInitBootspecFields
-            && lib.all (f: lib.elem f upstreamCode.nixosInitBootspecFields) nixosInitBootspecFields
-          );
-        what = "the fields of nixos-init's bootspec extension (${toString nixosInitBootspecFields})";
-      }
     ];
   # The shape of upstream's build command for buildEnv, which we replace.
   upstreamBuildEnvCommand = builtins.unsafeDiscardStringContext "${pkgs.buildPackages.perl}/bin/perl -w ${builtins.storeDir}/[a-z0-9]{32}-builder.pl\neval \"\\$postBuild\"\n";
-  # fewerDerivations with the overlay: the fields of nixos-init's bootspec extension upstream.
-  nixosInitBootspecFields = lib.unique (
-    lib.concatMap (
-      d: lib.concatMap lib.attrNames (withoutConditions (d."org.nixos.nixos-init.v1" or { }))
-    ) (definitionsOfOthers options.boot.bootspec.extensions)
-  );
-
   # Per option, what this nixpkgs changed
   changesOf = option: map (c: c.what) (lib.filter (c: lib.elem option c.options && c.changed) upstreamChecks);
   wantedOptions = removeAttrs cfg [

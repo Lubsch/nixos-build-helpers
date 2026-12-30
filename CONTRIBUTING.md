@@ -39,8 +39,7 @@ see whether a test notices something, break the builder on purpose.
 - **Drift detection** (`upstream-code.nix`): hashes of the code in nixpkgs we reimplement or rely
   on (`builder.pl`, `build-composefs-dump.py`, `generateUnits`, the etc builder, the
   `install-info` loop of `documentation.nix`, `xdg/mime.nix`'s update-mime-database, the lines using
-  `system.path` for `fixDependencies`, the fields of nixos-init's bootspec extension for
-  `fewerDerivations`). Not the versions of texinfo, shared-mime-info, glib and libxml2: a port that's
+  `system.path` for `fixDependencies`). Not the versions of texinfo, shared-mime-info, glib and libxml2: a port that's
   behind them still writes a valid file ([compatibility.md](docs/compatibility.md)), and the
   differential tests notice. The module checks those of the enabled options at evaluation time against
   the nixpkgs the system is built with (`lib/upstream-check.nix`, a few ms), and turns
@@ -115,9 +114,6 @@ What can fail, and what to do:
   For a longer run than the check's:
   `TEST_SEED=1 python3 tests/update-mime-database.py <shared-mime-info>/bin/update-mime-database <version> <nixos-build-helpers> <system.path>/share/mime/packages 5000`
   (the port must not run update-mime-database for real package files: it fails then).
-- **nixos-init's bootspec extension has a new field**: if it refers to /etc, `fewerDerivations`
-  must add it in the toplevel's builder like `etc_metadata_image`; then add it to
-  `nixosInitBootspecFields`.
 - **A check of the shape of nixpkgs' code** (`upstreamChecks` in `modules/common.nix`: buildEnv's
   build command, the etc activation commands, the wrappers script) or **a patch that doesn't
   apply** (`patches/switch-to-configuration.patch`, `patches/systemd-boot-builder.patch`): adapt

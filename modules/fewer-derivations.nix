@@ -3,7 +3,7 @@
   config,
   lib,
   pkgs,
-  options,
+  modulesPath,
   nixosBuildHelpersCommon,
   ...
 }:
@@ -43,13 +43,25 @@ let
         )
       );
 
+  # Upstream's commands that write the toplevel's boot.json, reading their input from the commands
+  # themselves instead of from a derivation: `jq … < <(printf …)`, not `jq … < /nix/store/…-boot.json`
+  bootspecWriter =
+    (import "${modulesPath}/system/activation/bootspec.nix" {
+      inherit config lib;
+      pkgs = pkgs // {
+        writeText =
+          name: text:
+          if name == "boot.json" then "<(printf %s ${lib.escapeShellArg text})" else pkgs.writeText name text;
+      };
+    }).options.boot.bootspec.writer.default;
+
   # Text that refers to no store paths can be written at evaluation time, without a derivation.
   # (Not if it mentions store paths without context: a derivation would find those references.)
   isPlainText = text: !builtins.hasContext text && !lib.hasInfix builtins.storeDir text;
 in
 {
   options.nixosBuildHelpers = {
-    fewerDerivations = mkEnableOption "fewer derivations on the way from a change to the toplevel: `environment.etc.*.text` that refers to no store paths is written at evaluation time (`builtins.toFile`), the activation script and boot.json don't depend on /etc, and with `systemdUnits`, units are written by the units' derivation instead of one derivation each";
+    fewerDerivations = mkEnableOption "fewer derivations on the way from a change to the toplevel: `environment.etc.*.text` that refers to no store paths is written at evaluation time (`builtins.toFile`), the activation script doesn't depend on /etc, boot.json's input is part of the toplevel, and with `systemdUnits`, units are written by the units' derivation instead of one derivation each";
   };
 
   # Extend the submodule of environment.etc with a stronger definition of `source`.
@@ -85,30 +97,12 @@ in
       '';
     })
 
-    # The conditions are inside of what upstreamBuild and nixosInitBootspecFields read, which they depend on.
+    # The conditions are inside of what upstreamBuild reads, which they depend on.
     {
       system.build = lib.optionalAttrs overlay {
         etcActivationCommands = mkIf enabled.fewerDerivations (mkForce overlayActivationCommands);
       };
-      boot.bootspec.extensions."org.nixos.nixos-init.v1" =
-        mkIf (enabled.fewerDerivations && overlay) {
-          etc_metadata_image = mkForce null;
-          etc_basedir = mkForce null;
-        };
+      boot.bootspec.writer = mkIf enabled.fewerDerivations (mkForce bootspecWriter);
     }
-
-    (mkIf (enabled.fewerDerivations && overlay) {
-
-      # nixos-init's bootspec extension refers to /etc. Add those paths in the toplevel builder,
-      # so that boot.json's derivation doesn't depend on /etc.
-      boot.bootspec.writer = mkForce ''
-        ${options.boot.bootspec.writer.default}
-        ${lib.getExe pkgs.buildPackages.jq} --sort-keys \
-          --arg image ${config.system.build.etcMetadataImage} --arg basedir ${config.system.build.etcBasedir} \
-          '."org.nixos.nixos-init.v1" += { etc_metadata_image: $image, etc_basedir: $basedir }' \
-          $out/${config.boot.bootspec.filename} > bootspec.tmp
-        mv bootspec.tmp $out/${config.boot.bootspec.filename}
-      '';
-    })
   ];
 }

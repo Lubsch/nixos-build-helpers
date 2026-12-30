@@ -15,7 +15,6 @@ let
   };
   allUnknown = unknown (_: true) // {
     systemPathUses = code.systemPathUses // { known = [ ]; };
-    nixosInitBootspecFields = [ ];
   };
   system =
     overlay: upstreamCode: options:
