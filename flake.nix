@@ -42,6 +42,26 @@
             ''
           );
         };
+        # nix run .#profile -- --help
+        profile = {
+          type = "app";
+          meta.description = "Profile nixos-build-helpers' builders, a rebuild and its evaluation";
+          program = toString (
+            pkgs.writeShellScript "profile" ''
+              # Pinned, like the benchmark's
+              export PATH=${
+                pkgs.lib.makeBinPath [
+                  pkgs.nix
+                  pkgs.git
+                  pkgs.valgrind
+                  pkgs.strace
+                  pkgs.inferno
+                ]
+              }:$PATH
+              exec ${pkgs.python3}/bin/python3 "$(git rev-parse --show-toplevel)/bench/profile.py" "$@"
+            ''
+          );
+        };
         # nix run .#generated -- --help
         generated = {
           type = "app";

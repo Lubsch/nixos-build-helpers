@@ -16,8 +16,9 @@
   scenario ? null,
   salt ? "",
   previousRev ? null,
-}:
+}@args:
 let
+  variantOptions = args.options or { };
   repo = toString ../.;
   self = builtins.getFlake repo;
   inherit (self.inputs.nixpkgs) lib;
@@ -34,11 +35,16 @@ let
       }/module.nix"
     else
       ../module.nix;
-  allOff = lib.genAttrs [ "etc" "etcOverlay" "systemdUnits" "buildEnv" "fixDependencies" ] (_: false);
-  variantModule = {
-    imports = [ module ];
-    nixosBuildHelpers = lib.mkOverride 10 (allOff // lib.optionalAttrs (variant != "upstream") options);
-  };
+  # Every option off but the variant's, also those a --flake's host enables
+  variantModule =
+    { options, ... }:
+    {
+      imports = [ module ];
+      nixosBuildHelpers = lib.mkOverride 10 (
+        lib.mapAttrs (_: _: false) (removeAttrs options.nixosBuildHelpers [ "allowUpstreamChanges" ])
+        // lib.optionalAttrs (variant != "upstream") variantOptions
+      );
+    };
 
   scenarios = {
     # Edit a file in /etc

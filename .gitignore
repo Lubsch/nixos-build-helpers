@@ -4,3 +4,4 @@ target/
 profile.json*
 out
 __pycache__
+/profiles/
