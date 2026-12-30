@@ -6,15 +6,15 @@ bash, Perl and Python, with the [same output](docs/compatibility.md).
 
 | change | iets: nixpkgs | all build options | nix: nixpkgs | all build options |
 |---|---|---|---|---|
-| edit a file in /etc | 2.6 s | 1.9 s | 5.8 s | 5.2 s |
-| add a package | 5.2 s | 2.3 s | 8.4 s | 5.4 s |
-| edit a service | 4.1 s | 2.0 s | 7.5 s | 5.2 s |
-| change a kernel parameter | 1.8 s | 1.8 s | 5.0 s | 5.2 s |
+| edit a file in /etc | 2.7 s | 1.9 s | 5.7 s | 4.6 s |
+| add a package | 5.4 s | 2.4 s | 8.2 s | 5.0 s |
+| edit a service | 4.1 s | 2.4 s | 7.3 s | 5.0 s |
+| change a kernel parameter | 2.0 s | 1.9 s | 4.6 s | 4.6 s |
 
-Evaluation (~1 s with iets, ~5 s with nix; the options hardly change it) and build, on a small
-desktop configuration with `system.etc.overlay`, on an i5-1235U. Medians of 4 to 9 runs, which
-vary by ~5%, measured without `toplevel`. The last change touches neither /etc nor `system.path`, so
-only `toplevel` can save something.
+Evaluation (~1 s with iets, ~4.5 s with nix; the options hardly change it) and build, on a small
+desktop configuration with `system.etc.overlay`, on an i5-1235U. Medians of 5 to 15 runs, which
+vary by ~5%. The last change touches neither /etc nor `system.path`, only the toplevel, so there is
+little to save.
 [More measurements](docs/design.md#builders-measurements).
 
 ## Installation
