@@ -2,6 +2,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   nixosBuildHelpersCommon,
   ...
@@ -11,6 +12,7 @@ let
   inherit (nixosBuildHelpersCommon)
     enabled
     exe
+    isOthers
     upstreamPath
     stdenvState
     postBuildTools
@@ -43,29 +45,39 @@ let
     else
       upstreamPath;
 
-  # With fixDependencies, what modules get as config.system.path: the same attributes, but
-  # interpolated it's /run/current-system/sw, without string context. So whatever refers to it
-  # (dbus' service directories, /etc/terminfo, crontabs, unit environments, restartTriggers, …)
-  # resolves it at run time, and doesn't depend on it at build time. The toplevel links the real one.
-  systemPathAtRunTime = systemPath // {
-    outPath = "/run/current-system/sw";
-  };
+  # With fixDependencies, the settings of nixpkgs that make /etc and the units of most systems depend
+  # on system.path get this instead: the same system.path at run time, without a dependency.
+  # config.system.path itself stays the real one, so whatever else uses it works as with nixpkgs, and
+  # only costs what it costs there.
+  atRunTime = "/run/current-system/sw";
+  isSystemPath = v: lib.isDerivation v && v.outPath == config.system.path.outPath;
+  resolveAtRunTime = map (v: if enabled.fixDependencies && isSystemPath v then atRunTime else v);
+  # Instead of nixpkgs' definition, but not of one with mkForce
+  instead = lib.mkOverride 99;
 in
 {
   options.nixosBuildHelpers = {
     buildEnv = mkEnableOption "the faster builder for `system.path`";
-    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. dbus, polkit and accounts-daemon are reloaded or restarted when files they read changed, not on every package change (see docs/design.md)";
+    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): the settings of dbus, terminfo, polkit, accounts-daemon and GNOME that refer to it use /run/current-system/sw, so /etc and units build in parallel with it and aren't rebuilt when only packages change. dbus, polkit and accounts-daemon are reloaded or restarted when files they read changed, not on every package change (see docs/design.md)";
   };
 
   options.system.path = lib.mkOption {
-    apply =
-      path:
-      if enabled.fixDependencies then
-        systemPathAtRunTime
-      else if enabled.buildEnv then
-        systemPath
-      else
-        path;
+    apply = path: if enabled.buildEnv then systemPath else path;
+  };
+
+  options.services.dbus.packages = lib.mkOption { apply = resolveAtRunTime; };
+
+  options.systemd.services = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule (
+        { name, ... }:
+        {
+          options.restartTriggers = lib.mkOption {
+            apply = if name == "polkit" then resolveAtRunTime else lib.id;
+          };
+        }
+      )
+    );
   };
 
   config = lib.mkMerge [
@@ -73,16 +85,16 @@ in
     (mkIf enabled.fixDependencies (import ../lib/reload-for-packages.nix { inherit config lib pkgs; }))
 
     (mkIf enabled.fixDependencies {
-      # The real one, e.g. for `nix build .#nixosConfigurations.<name>.config.system.build.systemPath`
-      system.build.systemPath = systemPath;
-      # Upstream's builder linked config.system.path, i.e. /run/current-system/sw, before this.
-      system.systemBuilderCommands = ''
-        if [[ $(readlink "$out/sw") != ${systemPathAtRunTime} ]]; then
-          echo "nixosBuildHelpers.fixDependencies: the toplevel no longer links config.system.path as sw. nixos-build-helpers needs an update." >&2
-          exit 1
-        fi
-        ln -sfn ${systemPath} $out/sw
-      '';
+      environment.etc.terminfo.source = instead "${atRunTime}/share/terminfo";
+      systemd.services.accounts-daemon = mkIf config.services.accounts-daemon.enable {
+        environment.XDG_DATA_DIRS = instead "${atRunTime}/share";
+      };
+      # GNOME's
+      environment.sessionVariables.NAUTILUS_4_EXTENSION_DIR = mkIf (lib.any (
+        d: isOthers d && d.value ? NAUTILUS_4_EXTENSION_DIR
+      ) options.environment.sessionVariables.definitionsWithLocations) (
+        instead "${atRunTime}/lib/nautilus/extensions-4"
+      );
     })
   ];
 }

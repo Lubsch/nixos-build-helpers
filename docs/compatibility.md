@@ -21,8 +21,8 @@ For any nixpkgs, and a configuration `C` that it builds:
 
 - **Store hashes**, when an output refers to another output that one of our builders built. Names
   still have to match.
-- **`fixDependencies`**: `/run/current-system/sw` instead of the path of `system.path`, wherever
-  a module refers to it. The activation script and a service reload dbus, polkit and accounts-daemon
+- **`fixDependencies`**: `/run/current-system/sw` instead of the path of `system.path` in
+  the settings of dbus, terminfo, polkit, accounts-daemon and GNOME (Nautilus extensions). The activation script and a service reload dbus, polkit and accounts-daemon
   when their files in it change.
 - **`fewerDerivations`**: units link to files in one output instead of one per unit, with the same
   contents. The toplevel has the additional links `etc-metadata-image` and `etc-basedir`, through
@@ -91,10 +91,7 @@ its patch has a file per version.
   how switch-to-configuration is wrapped) fails the build instead of turning the option off.
 - Only this repository's `upstream` check notices, not the module in a system with another nixpkgs:
   a use of `system.path` in a NixOS module that has none so far (`fixDependencies`).
-- `fixDependencies` gives every module `/run/current-system/sw` as `config.system.path`, also modules
-  from elsewhere. One that reads it while building fails, or finds nothing, and has to use
-  `config.system.build.systemPath`. A service that sees only the store paths its unit refers to
-  (`confinement`, `RootDirectory`) doesn't see it. If neither can be changed, turn the option off.
-- If nixpkgs or another module gives `system.path` an `apply` of its own, evaluation fails ("already
+- If nixpkgs or another module gives `system.path`, `services.dbus.packages` or a service's
+  `restartTriggers` an `apply` of its own, evaluation fails ("already
   declared"), instead of the option being off.
 - aarch64-linux evaluates the same code, but isn't tested.

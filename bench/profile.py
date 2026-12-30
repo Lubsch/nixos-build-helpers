@@ -56,7 +56,7 @@ class Builders:
           (let c = {}.config; in builtins.mapAttrs (_: d: d.drvPath) {{
             etc = c.system.build.etc;
             units = c.environment.etc."systemd/system".source;
-            path = c.system.build.systemPath or c.system.path;
+            path = c.system.path;
           }})""")
         self.drvs = json.loads(nix("eval", "--json", *sysexpr))
         # Builds their inputs too, and gives the Info and MIME files of system.path

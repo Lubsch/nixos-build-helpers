@@ -19,15 +19,16 @@ upstream, /etc links the dbus configuration and `/etc/terminfo` (and through dbu
 to `system.path`, so /etc is rebuilt whenever a package is added or removed, and can't be built
 before `system.path` is. Other modules do the same: polkit's `restartTriggers`, the environment
 of accounts-daemon and paretosecurity, the crontabs of cron and fcron, GNOME's and LXQt's session
-variables. With `fixDependencies`, `config.system.path` is a stand-in with the attributes of the
-real one, which interpolates to `/run/current-system/sw`, without string context: the same
-`system.path` at run time. So every module referring to it resolves it at run time, including
-ones added later or outside nixpkgs. The toplevel's `sw` links the real one, which is also
-`system.build.systemPath`. Use `nix run .#check-deps -- <installable>` to check that /etc of a
-system doesn't depend on `system.path` (it walks the derivation graph and prints the chain if it
-does). A module that reads the contents of `system.path` at build time would fail to build.
+variables. With `fixDependencies`, the settings that make /etc or the units of most systems depend
+on it get `/run/current-system/sw` instead, the same `system.path` at run time: dbus' packages,
+`/etc/terminfo`, polkit's `restartTriggers`, accounts-daemon's `XDG_DATA_DIRS` and GNOME's directory of
+Nautilus extensions. `config.system.path` itself stays the real one. So any other module works as with
+nixpkgs, also one that reads `system.path` while building, and only makes /etc or its unit depend on
+it, as there (cron with `systemCronJobs`, fcron, paretosecurity, LXQt). Use
+`nix run .#check-deps -- <installable>` to check that /etc of a system doesn't depend on
+`system.path` (it walks the derivation graph and prints the chain if it does).
 
-What changes at run time: everything referring to it sees the new packages right after the switch,
+What changes at run time: these settings lead to the new packages right after the switch,
 through `/run/current-system/sw`, also processes that were already running. But services that read
 its files only when they start aren't restarted by a changed unit anymore: dbus (system and session
 buses), polkit and accounts-daemon. So the activation script compares the files they read in the
@@ -279,7 +280,7 @@ Every change rebuilds the toplevel. Its build command is nixpkgs', run different
 ## Wrapping instead of copying
 
 The module wraps upstream's values: `buildEnv` only swaps the build command of upstream's
-`system.path`, `fixDependencies` changes only what `config.system.path` interpolates to. Changes in
+`system.path`, `fixDependencies` changes only settings that refer to it. Changes in
 nixpkgs (another `postBuild` step, another module referring to `system.path`) carry over.
 
 Upstream's value has to come from somewhere once we replace it:

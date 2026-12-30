@@ -102,6 +102,9 @@ testers.runNixOSTest {
         m.succeed(f"{user} list")
         base[m.name] = m.succeed("readlink -f /run/current-system").strip()
         assert not any(finds(m).values()), finds(m)
+        # What fixDependencies is for: a package changes neither /etc nor the units
+        etc = [m.succeed(f"readlink -f {base[m.name]}{s}/etc") for s in ("", "/specialisation/package")]
+        assert (etc[0] == etc[1]) == (m is machine), f"{m.name}: {etc}"
         m.succeed(f"{base[m.name]}/specialisation/package/bin/switch-to-configuration test >&2")
         results[m.name] = finds(m)
     print("RESULT", results)

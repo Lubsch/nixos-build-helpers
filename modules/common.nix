@@ -156,6 +156,7 @@ in
 
   _module.args.nixosBuildHelpersCommon = {
     inherit
+      isOthers
       nixos-build-helpers
       exe
       upstreamPath

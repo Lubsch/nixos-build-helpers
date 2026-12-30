@@ -80,8 +80,7 @@ let
       }) units
       // {
         system-path = {
-          # With fixDependencies, config.system.path is /run/current-system/sw
-          drv = c.system.build.systemPath or c.system.path;
+          drv = c.system.path;
           inputs = [ ];
         };
         etc = {
@@ -205,10 +204,20 @@ let
       users = {
         security.polkit.enable = true;
         services.accounts-daemon.enable = true;
-        services.cron = {
-          enable = true;
-          systemCronJobs = [ "* * * * * root true" ];
-        };
+        # Any other module gets the real one, e.g. to read it while building
+        imports = [
+          (
+            { config, pkgs, ... }:
+            {
+              # As in GNOME's module, which would add all of GNOME
+              environment.sessionVariables.NAUTILUS_4_EXTENSION_DIR = "${config.system.path}/lib/nautilus/extensions-4";
+              environment.etc.nbh-reads-system-path.source = pkgs.runCommand "nbh-reads-system-path" { } ''
+                [ -e ${config.system.path}/bin/bash ]
+                ls ${config.system.path}/bin > $out
+              '';
+            }
+          )
+        ];
       };
       mk =
         options:
@@ -223,6 +232,11 @@ let
           inherit options;
         };
       test = mk { fixDependencies = true; };
+      withoutGnome = mkSystem {
+        config = configs.minimal;
+        overlay = false;
+        options.fixDependencies = true;
+      };
       # What fixDependencies adds on purpose (tests/vm-packages.nix tests it)
       ref = (mk { }).extendModules { modules = [ ../lib/reload-for-packages.nix ]; };
       c = test.config;
@@ -230,7 +244,6 @@ let
       expectedDbus = map (
         p: if p == ref.config.system.path then sw else toString p
       ) ref.config.services.dbus.packages;
-      noContext = s: !builtins.hasContext s;
       # Everything else must be upstream's, with system.path replaced by ${sw}: a module that reads
       # system.path at build time and quietly skips what it can't find would show up here.
       refComponents = components ref.config;
@@ -246,12 +259,12 @@ let
     in
     pkgs.runCommand "test-fix-dependencies" { } ''
       failed=0
-      ${check "system.path is ${sw}, without context" (
-        "${c.system.path}" == sw && noContext "${c.system.path}"
+      ${check "system.path is upstream's" (c.system.path.drvPath == ref.config.system.path.drvPath)}
+      ${check "other modules get the real system.path" (
+        c.environment.etc.nbh-reads-system-path.source.drvPath
+        == ref.config.environment.etc.nbh-reads-system-path.source.drvPath
       )}
-      ${check "system.build.systemPath is upstream's system.path" (
-        c.system.build.systemPath.drvPath == ref.config.system.path.drvPath
-      )}
+      [ -s ${c.environment.etc.nbh-reads-system-path.source} ]
       ${check "dbus packages are upstream's with system.path replaced" (
         map toString c.services.dbus.packages == expectedDbus
       )}
@@ -262,12 +275,15 @@ let
       ${check "polkit's restartTriggers are constant" (
         map toString c.systemd.services.polkit.restartTriggers == [ sw ]
       )}
+      ${check "Nautilus finds extensions through ${sw}" (
+        c.environment.sessionVariables.NAUTILUS_4_EXTENSION_DIR == "${sw}/lib/nautilus/extensions-4"
+      )}
+      ${check "a system without GNOME doesn't get its variable" (
+        !(withoutGnome.config.environment.sessionVariables ? NAUTILUS_4_EXTENSION_DIR)
+      )}
       ${check "accounts-daemon finds its interfaces through ${sw}" (
         c.systemd.services.accounts-daemon.environment.XDG_DATA_DIRS == "${sw}/share"
       )}
-      grep -q '^PATH=${sw}/bin:${sw}/sbin$' ${c.environment.etc.crontab.source} \
-        || { echo "FAIL: the crontab's PATH is ${sw}"; failed=1; }
-      # The toplevel links the real system.path, which is all that refers to it
       [[ $(readlink ${c.system.build.toplevel}/sw) == ${ref.config.system.path} ]] \
         || { echo "FAIL: the toplevel's sw is upstream's system.path"; failed=1; }
       ${compareWithUpstream}
