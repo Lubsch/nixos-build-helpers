@@ -35,6 +35,8 @@ import time
 import uuid
 from pathlib import Path
 
+from steady import Steady
+
 REPO = Path(__file__).resolve().parent.parent
 BUILDERS = ["etc", "systemdUnits", "buildEnv"]
 
@@ -77,7 +79,7 @@ def fmt(s: dict, unit: str = "ms", scale: float = 1e3) -> str:
     return f"{s['median'] * scale:.1f} {unit} ({s['q1'] * scale:.1f}–{s['q3'] * scale:.1f})"
 
 
-def bench_builders(a, overlay: bool) -> list[dict]:
+def bench_builders(a, overlay: bool, steady: Steady) -> list[dict]:
     salt = uuid.uuid4().hex  # rebuild the timing derivations
     results: dict[str, dict[str, list[float]]] = {}
     for variant in ["upstream", "previous", "current"]:
@@ -104,7 +106,7 @@ def bench_builders(a, overlay: bool) -> list[dict]:
     return rows
 
 
-def bench_buildenv(a, overlay: bool) -> list[dict]:
+def bench_buildenv(a, overlay: bool, steady: Steady) -> list[dict]:
     """Run the buildEnv builders directly on the attributes of the system's system.path."""
     tmp = Path(tempfile.mkdtemp(prefix="nbh-buildenv-"))
     drv = nix("eval", "--raw", *expr("bench/system.nix", system_args(a, "upstream", {}),
@@ -134,14 +136,14 @@ def bench_buildenv(a, overlay: bool) -> list[dict]:
                     f"rm -rf {tmp / 'out'}", "--export-json", tmp / "hf.json",
                     *[x for name, cmd in cmds.items() for x in ("-n", name, cmd)]],
                    env=env, check=True, stdout=subprocess.DEVNULL)
-    results = {r["command"]: r for r in json.loads((tmp / "hf.json").read_text())["results"]}
+    results = dict(zip(cmds, json.loads((tmp / "hf.json").read_text())["results"]))
 
     print(f"\n| buildEnv builder ({label(a, overlay)}, {len(attrs['chosenOutputs'])} packages) "
           "| wall time | vs builder.pl |")
     print("|---|---|---|")
     rows = []
     for name, r in results.items():
-        times = r["times"]
+        times = [m["time_wall_clock"]["value"] for m in r["measurements"]]  # (hyperfine 2)
         s = stats(times)
         cmp = "(reference)" if name == "perl" else diffs[name]
         print(f"| {name} | {fmt(s)} | {cmp} |")
@@ -164,7 +166,7 @@ def combo_name(variant: str, options: dict) -> str:
     return variant if not options else f"{variant}: {' + '.join(options)}"
 
 
-def bench_rebuild(a, overlay: bool) -> list[dict]:
+def bench_rebuild(a, overlay: bool, steady: Steady) -> list[dict]:
     cs = [c for c in combos(overlay) if not a.combo or combo_name(*c) in a.combo]
     toplevel = ".config.system.build.toplevel.drvPath"
     # Build everything once, so each run only rebuilds what its change affects, and count the
@@ -187,6 +189,7 @@ def bench_rebuild(a, overlay: bool) -> list[dict]:
     for run in range(a.runs):
         random.Random(run).shuffle(order)
         for scenario, i in order:
+            steady.probe()
             variant, options = cs[i]
             args = system_args(a, variant, options, scenario=scenario, salt=uuid.uuid4().hex)
             t0 = time.perf_counter()
@@ -246,10 +249,14 @@ def main() -> None:
 
     overlay = is_overlay(a)
     print(f"{nix('--version').strip()} ({a.nix}), {a.kind}, {label(a, overlay)}, {a.runs} runs", file=sys.stderr)
-    rows = {"builders": bench_builders, "rebuild": bench_rebuild, "buildenv": bench_buildenv}[a.kind](a, overlay)
+    steady = Steady()
+    rows = {"builders": bench_builders, "rebuild": bench_rebuild, "buildenv": bench_buildenv}[a.kind](a, overlay, steady)
+    steady.probe()
+    print("\n" + steady.report())
     meta = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "nix": nix("--version").strip(), "client": a.nix,
             "commit": subprocess.run(["git", "-C", REPO, "describe", "--always", "--dirty"], text=True,
-                                     stdout=subprocess.PIPE).stdout.strip()}
+                                     stdout=subprocess.PIPE).stdout.strip(),
+            "machine": steady.conditions()}
     with open(a.out, "a") as f:
         for row in rows:
             f.write(json.dumps(meta | row) + "\n")

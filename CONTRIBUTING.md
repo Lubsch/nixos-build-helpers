@@ -177,3 +177,8 @@ printed, details are in `profiles/<kind>/`:
   the build waited for, and the time in which nothing was being built (`trace.json` for
   ui.perfetto.dev).
 - `eval` samples the evaluation (`eval.svg`, a flame graph).
+
+Times depend on the clock and on other programs, by up to 3× on a laptop. Both tools time a fixed loop
+around their runs (`bench/steady.py`); the profiler repeats disturbed runs, and both print the
+machine's state and a warning if the times aren't comparable. Then close what's busy, plug in, and run
+it again.

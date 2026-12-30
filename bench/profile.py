@@ -8,11 +8,12 @@
 builders: Run each command of nixos-build-helpers on the inputs it gets in the system, outside of
           the sandbox: under callgrind (instructions per function) and strace (time per system
           call). Instruction counts hardly depend on the machine or its load, so they can be
-          compared between commits; the wall time (median of --runs) is for scale.
+          compared between commits; the wall time (median of --runs, on a fast core) is for scale.
 rebuild:  Make a small change, like `bench rebuild`, and record when nix starts and finishes each
           derivation: which ones the build waits for, and how long nothing is being built.
 eval:     Sample the evaluation of the system: which functions take the time.
 
+Low clocks and other programs distort times (not instruction counts): see bench/steady.py.
 All tools are pinned by flake.lock and need no privileges. Written to --out (profiles/<kind>):
 callgrind.out (kcachegrind), strace.txt, trace.json (ui.perfetto.dev), eval.folded and eval.svg.
 """
@@ -31,6 +32,7 @@ import uuid
 from pathlib import Path
 
 from bench import REPO, all_builders, expr, is_overlay, label, nix, system_args
+from steady import Steady
 
 COMMANDS = ["build-etc", "build-composefs-dump", "generate-units", "build-env", "install-info",
             "update-mime-database"]
@@ -131,7 +133,7 @@ def syscalls(file: Path) -> tuple[int, float, list[tuple[str, int, float]]]:
     return sum(r[1] for r in rows), sum(r[2] for r in rows), rows
 
 
-def profile_builders(a, overlay: bool, out: Path) -> list[dict]:
+def profile_builders(a, overlay: bool, out: Path, steady: Steady) -> list[dict]:
     exe = nix("build", "--no-link", "--print-out-paths",
               *expr("bench/package.nix", {"variant": "current", "debug": True})).strip() + "/bin/nixos-build-helpers"
     work = Path(tempfile.mkdtemp(prefix="nbh-profile-"))  # like the benchmark
@@ -143,7 +145,11 @@ def profile_builders(a, overlay: bool, out: Path) -> list[dict]:
         argv, env = b.setup(command)
         d = out / command
         d.mkdir()
-        wall = statistics.median([b.run(argv, env) for _ in range(a.runs + 2)][2:])
+        # They're single-threaded: on a fast core, not on whichever is free
+        pinned = ["taskset", "-c", ",".join(map(str, sorted(steady.fast))), *argv]
+        for _ in range(2):  # warm the caches
+            b.run(pinned, env)
+        wall = statistics.median(steady.measure(lambda: b.run(pinned, env), a.runs))
         b.run(["valgrind", "--tool=callgrind", f"--callgrind-out-file={d / 'callgrind.out'}", *argv], env)
         b.run(["strace", "-f", "-T", "-o", str(d / "strace.txt"), *argv], env)
         total, functions = callgrind_functions(d / "callgrind.out", a.top)
@@ -204,7 +210,7 @@ def waited_for(built: list[dict]) -> list[dict]:
     return chain[::-1]
 
 
-def profile_rebuild(a, overlay: bool, out: Path) -> list[dict]:
+def profile_rebuild(a, overlay: bool, out: Path, steady: Steady) -> list[dict]:
     top = ".config.system.build.toplevel"
     options = {} if a.variant == "upstream" else all_options(overlay)
     rows, trace = [], []
@@ -212,10 +218,11 @@ def profile_rebuild(a, overlay: bool, out: Path) -> list[dict]:
         def args():
             return system_args(a, a.variant, options, scenario=scenario, salt=uuid.uuid4().hex)
         nix("build", "--no-link", *expr("bench/system.nix", args(), top))  # everything unchanged
-        runs = []
-        for _ in range(a.runs):
+
+        def run():
             drv = nix("eval", "--raw", *expr("bench/system.nix", args(), top + ".drvPath"))
-            runs.append(timed_build(["nix", "build", "--no-link", "--log-format", "internal-json", drv + "^out"]))
+            return timed_build(["nix", "build", "--no-link", "--log-format", "internal-json", drv + "^out"])
+        runs = steady.measure(run, a.runs)
         # The run with the median duration, not an average: the builds have to fit together
         total, built = sorted(runs, key=lambda r: r[0])[len(runs) // 2]
         chain = waited_for(built)
@@ -223,10 +230,11 @@ def profile_rebuild(a, overlay: bool, out: Path) -> list[dict]:
         for b in built:
             busy += max(0.0, b["end"] - max(b["start"], last))
             last = max(last, b["end"])
-        rows.append({"scenario": scenario, "total": total, "idle": total - busy, "built": built})
+        rows.append({"scenario": scenario, "total": total, "idle": total - busy, "built": built,
+                     "totals": sorted(r[0] for r in runs)})
 
         print(f"\n{scenario} ({label(a, overlay)}, {a.variant}): {total:.2f} s, {len(built)} derivations, "
-              f"{total - busy:.2f} s with none being built")
+              f"{total - busy:.2f} s with none being built (runs: {', '.join(f'{r[0]:.2f}' for r in sorted(runs, key=lambda r: r[0]))} s)")
         print("| waited for | start | duration |\n|---|---|---|")
         for b in chain:
             print(f"| {b['name']} | {b['start']:.2f} s | {(b['end'] - b['start']) * 1e3:.0f} ms |")
@@ -244,7 +252,7 @@ def profile_rebuild(a, overlay: bool, out: Path) -> list[dict]:
     return rows
 
 
-def profile_eval(a, overlay: bool, out: Path) -> list[dict]:
+def profile_eval(a, overlay: bool, out: Path, steady: Steady) -> list[dict]:
     options = {} if a.variant == "upstream" else all_options(overlay)
     folded = out / "eval.folded"
     args = system_args(a, a.variant, options, scenario=a.scenario[0], salt=uuid.uuid4().hex)
@@ -302,8 +310,10 @@ def main() -> None:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     (out / ".profile").touch()
-    rows = {"builders": profile_builders, "rebuild": profile_rebuild, "eval": profile_eval}[a.kind](a, overlay, out)
-    (out / "summary.json").write_text(json.dumps(rows, indent=1))
+    steady = Steady()
+    rows = {"builders": profile_builders, "rebuild": profile_rebuild, "eval": profile_eval}[a.kind](a, overlay, out, steady)
+    print("\n" + steady.report())
+    (out / "summary.json").write_text(json.dumps({"machine": steady.conditions(), "rows": rows}, indent=1))
     print(f"\nWritten to {out}", file=sys.stderr)
 
 

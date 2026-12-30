@@ -11,8 +11,10 @@ bash, Perl and Python, with the [same output](docs/compatibility.md).
 | edit a service | 3.6 s | 1.8 s |
 
 Evaluation (~0.9 s, with iets) and build, on a small desktop configuration with
-`system.etc.overlay`, median of 5 on an i5-1235U. With nix, the same seconds are saved, but
-evaluation takes ~5.5 s. [More measurements](docs/design.md#builders-measurements).
+`system.etc.overlay`, median of 5 on an i5-1235U. With nix instead of iets, evaluation takes ~5 s
+and the options add ~0.6 s to it, so less is saved: 6.6 → 6.4 s for /etc, 9.4 → 7.4 s for a
+package, 8.1 → 6.7 s for a service (measured without `fewerDerivations`).
+[More measurements](docs/design.md#builders-measurements).
 
 ## Installation
 

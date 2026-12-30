@@ -54,6 +54,7 @@
                   pkgs.nix
                   pkgs.git
                   pkgs.valgrind
+                  pkgs.util-linux
                   pkgs.strace
                   pkgs.inferno
                 ]
