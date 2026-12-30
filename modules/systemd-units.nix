@@ -12,6 +12,7 @@ let
   inherit (nixosBuildHelpersCommon)
     enabled
     exe
+    stdenvState
     ;
 
   upstreamUtils = import "${modulesPath}/../lib/utils.nix" { inherit lib config pkgs; };
@@ -29,6 +30,7 @@ let
     }:
     pkgs.runCommand "${type}-units" {
       __structuredAttrs = true;
+      args = stdenvState.args { };
       preferLocalBuild = true;
       allowSubstitutes = false;
       outputs = [ "out" ] ++ lib.optional enabled.fewerDerivations "files";

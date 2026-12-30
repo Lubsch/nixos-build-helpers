@@ -273,6 +273,8 @@ Every change rebuilds the toplevel. Its build command is nixpkgs', run different
   that only changes with stdenv, and saves what it leaves behind: functions, variables, shell
   options. Loading that takes ~2 ms instead of ~40. With inputs, whose setup hooks could do
   anything, the setup still runs. `tests/stdenv-state.nix` compares what a build command sees.
+  `system.path`, the units and /etc (without the overlay, whose /etc needs no stdenv) are built like
+  this too: of a desktop's 764 unit files, in 169 instead of 186 ms, and its /etc in 144 instead of 166.
 - It starts a process for almost every link. stdenv's bash has `ln`, `mkdir` and `dirname` as
   builtins that can be loaded (`lib/loadable-builtins.sh`), for the calls they do like coreutils.
   That halves the number of processes (38 → 20).

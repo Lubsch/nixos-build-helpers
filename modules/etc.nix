@@ -12,6 +12,7 @@ let
   inherit (nixosBuildHelpersCommon)
     enabled
     exe
+    stdenvState
     overlay
     atActivation
     ;
@@ -62,6 +63,7 @@ let
     else
       pkgs.runCommandLocal "etc" {
         __structuredAttrs = true;
+        args = stdenvState.args { };
         entries = etcEntries;
       } "${exe} build-etc";
 in
