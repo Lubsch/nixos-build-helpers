@@ -22,6 +22,12 @@ testers.runNixOSTest {
         serviceConfig.RemainAfterExit = true;
         script = "true";
       };
+      systemd.services.nbh-breaks = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.Type = "oneshot";
+        serviceConfig.RemainAfterExit = true;
+        script = "test ! -e /run/nbh-break";
+      };
       specialisation = lib.mapAttrs (_: configuration: { inherit configuration; }) {
         etc.environment.etc.nbh-test.text = "1";
         unit.systemd.services.nbh-new.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/true";
@@ -104,6 +110,14 @@ testers.runNixOSTest {
             assert (load_state("nbh-generated1.service") == "loaded") == (name == "generator")
             assert (load_state("nbh-generated2.service") == "loaded") == (name == "generatorInput")
             nothing_to_reload(name)
+
+    with subtest("failed and stopped services are started again without a reload"):
+        machine.succeed("touch /run/nbh-break")
+        machine.fail("systemctl restart nbh-breaks.service")
+        machine.succeed("systemctl is-failed nbh-breaks.service", "rm /run/nbh-break", "systemctl stop nbh-test.service")
+        switch(None, False)
+        machine.succeed("systemctl is-active nbh-breaks.service nbh-test.service")
+        assert machine.succeed("systemctl --failed --no-legend") == ""
 
     with subtest("a unit added, changed and removed at run time"):
         unit = "/run/systemd/system/nbh-runtime.service"
