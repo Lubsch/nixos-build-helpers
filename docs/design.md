@@ -329,3 +329,21 @@ a few milliseconds plus the unavoidable I/O. Notes for it:
   is reviewed.
 - Copying a new initrd (40+ MB on vfat, with fsync) dominates a switch that changes it; that's
   I/O either way.
+
+## Discarded: `system.path` as an image
+
+Like /etc with `system.etc.overlay`: build one image (erofs) instead of a directory with 20,000
+links, and mount it. Estimated for a desktop, not built: ~0.4 instead of ~0.75 s per package change.
+- Nix' work after the build, 316 ms, grows with the number of entries (~12 µs each): ~70 ms would
+  be left. `build-env` wouldn't create links: maybe 40-60 instead of 112 ms.
+- Nix' work before the build, 230 ms, stays: the build still needs every package as an input.
+
+Why not:
+- `postBuild` (GLib schemas, MIME database, Info directory) and any module's `extraSetup` read and
+  write the merged directory.
+- `/run/current-system/sw` is in every `PATH`. Something would have to mount the image at boot, and
+  replace it under running programs at every switch.
+- Older generations, and tools looking into a system that isn't running (`nixos-enter`,
+  `nix store diff-closures`), would find an image instead of files.
+- It isn't the same system anymore, which is what the other options guarantee
+  ([compatibility.md](compatibility.md)).
