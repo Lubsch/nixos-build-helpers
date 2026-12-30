@@ -67,6 +67,10 @@ let
   upstreamPath = lib.head options.system.path.definitions; # (system-path.nix changes it with `apply`)
 
   upstreamCode = nixosBuildHelpersUpstreamCode;
+  stdenvState = import ../lib/stdenv-state.nix {
+    inherit lib;
+    inherit (pkgs) stdenvNoCC;
+  };
   overlay = config.system.etc.overlay.enable;
 
   # What this nixpkgs changed of what the options reimplement or rely on (see upstream-code.nix).
@@ -183,6 +187,7 @@ in
       nixos-build-helpers
       exe
       upstreamPath
+      stdenvState
       upstreamBuild
       upstreamWrappersScript
       upstreamCode

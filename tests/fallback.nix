@@ -32,6 +32,7 @@ let
         buildEnv = true;
         fixDependencies = true;
         fewerDerivations = true;
+        toplevel = true;
       }
       // options;
     }).config;
@@ -61,7 +62,7 @@ let
 
   checks = {
     "everything unknown: the system nixpkgs builds" = drv all == drv plain;
-    "everything unknown: a warning per option" = lib.length (ourWarnings all) == 7;
+    "everything unknown: a warning per option" = lib.length (ourWarnings all) == 8;
     "one piece unknown: the system without that option" = drv one == drv oneOff;
     "one piece unknown: one warning" = lib.length (ourWarnings one) == 1;
     "nothing unknown: no warnings" = ourWarnings allUsed == [ ];

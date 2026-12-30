@@ -13,7 +13,8 @@ bash, Perl and Python, with the [same output](docs/compatibility.md).
 
 Evaluation (~1 s with iets, ~5 s with nix; the options hardly change it) and build, on a small
 desktop configuration with `system.etc.overlay`, on an i5-1235U. Medians of 4 to 9 runs, which
-vary by ~5%. The last change touches neither /etc nor `system.path`, so there is nothing to save.
+vary by ~5%, measured without `toplevel`. The last change touches neither /etc nor `system.path`, so
+only `toplevel` can save something.
 [More measurements](docs/design.md#builders-measurements).
 
 ## Installation
@@ -37,6 +38,7 @@ inputs.nixos-build-helpers = {
     buildEnv = true;
     fixDependencies = true;
     fewerDerivations = true;
+    toplevel = true;
   };
 }
 ```
@@ -53,6 +55,7 @@ These build the same system, faster:
 | `buildEnv` | builds `system.path`, including its `install-info` and `update-mime-database` runs |
 | `fixDependencies` | /etc and units no longer depend on `system.path`, so a new package doesn't rebuild them. Services that were restarted on every package change only because of that (polkit, accounts-daemon) aren't anymore |
 | `fewerDerivations` | fewer build steps between a change and the finished system |
+| `toplevel` | builds the finished system, which every change rebuilds, with less overhead |
 
 These make the switch itself faster, and change its behaviour in small ways. Read
 [what they no longer do](docs/design.md#faster-switches) first:

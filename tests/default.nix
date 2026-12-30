@@ -1,7 +1,7 @@
 # Differential tests: build each output with nixpkgs' builder and with ours, and compare.
 #
 # `checks` is what `nix flake check` runs. `matrix` additionally covers every combination of
-# options on the featureful configuration (nix build .#tests.matrix, 48 systems), and `generated`
+# options on the featureful configuration (nix build .#tests.matrix, 96 systems), and `generated`
 # random configurations (nix run .#generated).
 { pkgs, nixpkgs }:
 let
@@ -15,6 +15,7 @@ let
     systemdUnits = false;
     buildEnv = false;
     fewerDerivations = false;
+    toplevel = false;
   };
   noOptions = builderOptions // {
     fixDependencies = false;
@@ -190,6 +191,7 @@ let
       });
 
   all = {
+    toplevel = true;
     fewerDerivations = true;
     systemdUnits = true;
     buildEnv = true;
@@ -283,6 +285,7 @@ let
       fewerDerivations = true;
       systemdUnits = true;
     };
+    featureful-toplevel = mkTest "featureful" false { toplevel = true; };
     featureful-all = mkTest "featureful" false (all // { etc = true; });
     featureful-overlay-all = mkTest "featureful" true (all // { etcOverlay = true; });
     minimal-all = mkTest "minimal" false (all // { etc = true; });
@@ -334,6 +337,7 @@ let
         touch $out
       '';
     upstream = pkgs.callPackage ./upstream.nix { };
+    stdenv-state = pkgs.callPackage ./stdenv-state.nix { };
     fallback = import ./fallback.nix {
       inherit lib pkgs nixpkgs mkSystem;
       config = configs.minimal;
@@ -343,7 +347,7 @@ let
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };
   };
 
-  # Random configurations (./generated.nix), `seed-<n>`: 48 seeds in a row have every combination
+  # Random configurations (./generated.nix), `seed-<n>`: 96 seeds in a row have every combination
   # of options. Each takes up to 1.5 GiB to evaluate, so tests/generated.py builds many of them with a
   # few nix processes.
   generated =
@@ -371,6 +375,7 @@ let
         buildEnv = bools;
         fixDependencies = bools;
         fewerDerivations = bools;
+        toplevel = bools;
       };
     in
     pkgs.linkFarm "test-matrix" (

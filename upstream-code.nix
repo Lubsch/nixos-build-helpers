@@ -62,6 +62,16 @@
       known = [ "816704c001f3e7da6ff031e96115af7330cf5b572c97094147d7cc6753bbe828" ];
     }
     {
+      # The toplevel's derivation: a buildCommand, structured attributes and no inputs
+      options = [ "toplevel" ];
+      file = "nixos/modules/system/activation/top-level.nix";
+      range = {
+        from = "  baseSystem = pkgs\\.stdenvNoCC\\.mkDerivation \\(";
+        to = "  \\);";
+      };
+      known = [ "d7d0a0038bbce8587e92a33f38fecf4db2934ff7d99cc5c89ec30cc4458e377c" ];
+    }
+    {
       # The install-info loop that buildEnv runs in one process (src/install_info.rs)
       options = [ "buildEnv" ];
       file = "nixos/modules/misc/documentation.nix";
@@ -155,127 +165,6 @@
     known = [
       "c9f971379eb21bf89f1ddcd038c97ac2096e71f3a51c647dd48a11a43b7096ae"
       "213c3476220b9d19c51832a8859a00116483db3f5b87d73db574fc47cd87b522" # 2026-12: polkit's restartTriggers over several lines
-    ];
-  };
-
-  # buildEnv builds system.path without stdenv's setup (~35 ms), with what of it a buildCommand
-  # without inputs sees (`withoutStdenv` in modules/system-path.nix). tests/upstream.nix compares this with what
-  # stdenv's setup provides.
-  stdenv = {
-    # Exported by stdenv's setup, besides what nix sets. `withoutStdenv` sets all but the marked.
-    exports = [
-      "CONFIG_SHELL"
-      "GZIP_NO_TIMESTAMPS"
-      "HOST_PATH" # not set: for patchShebangs in fixupPhase
-      "NIX_CFLAGS_COMPILE" # not set: compiler wrapper
-      "NIX_ENFORCE_NO_NATIVE" # not set: compiler wrapper
-      "NIX_ENFORCE_PURITY" # not set: compiler wrapper
-      "NIX_LDFLAGS" # not set: compiler wrapper
-      "NIX_SSL_CERT_FILE"
-      "PATH" # without the default native build inputs (patchelf, for fixupPhase)
-      "SHELL"
-      "SOURCE_DATE_EPOCH"
-      "SSL_CERT_FILE"
-      "TZ"
-      "XDG_DATA_DIRS" # not set: patchelf's share
-      "out"
-      "shell"
-    ];
-    # The options a buildCommand runs with (`$-`)
-    flags = "ehB";
-    # Its shell functions: system.path is built with stdenv when its postBuild mentions one.
-    functions = [
-      "_activatePkgs"
-      "_addRpathPrefix"
-      "_addToEnv"
-      "_allFlags"
-      "_assignFirst"
-      "_callImplicitHook"
-      "_defaultUnpack"
-      "_doStrip"
-      "_eval"
-      "_exportOutputsByName"
-      "_logHook"
-      "_makeSymlinksRelative"
-      "_moveLib64"
-      "_moveSbin"
-      "_moveSystemdUserUnits"
-      "_moveToShare"
-      "_multioutConfig"
-      "_multioutDevs"
-      "_multioutDocs"
-      "_multioutPropagateDev"
-      "_nixLogWithLevel"
-      "_overrideFirst"
-      "_pruneLibtoolFiles"
-      "_updateSourceDateEpochFromSourceRoot"
-      "activatePackage"
-      "addEnvHooks"
-      "addToSearchPath"
-      "addToSearchPathWithCustomDelimiter"
-      "appendToVar"
-      "auditTmpdir"
-      "buildPhase"
-      "checkPhase"
-      "compressManPages"
-      "concatStringsSep"
-      "concatTo"
-      "configurePhase"
-      "consumeEntire"
-      "definePhases"
-      "distPhase"
-      "dumpVars"
-      "echoCmd"
-      "exitHandler"
-      "findInputs"
-      "fixLibtool"
-      "fixupPhase"
-      "genericBuild"
-      "getAllOutputNames"
-      "installCheckPhase"
-      "installPhase"
-      "isELF"
-      "isMachO"
-      "isScript"
-      "mapOffset"
-      "moveToOutput"
-      "nixChattyLog"
-      "nixDebugLog"
-      "nixErrorLog"
-      "nixInfoLog"
-      "nixLog"
-      "nixNoticeLog"
-      "nixTalkativeLog"
-      "nixVomitLog"
-      "nixWarnLog"
-      "noBrokenSymlinks"
-      "noBrokenSymlinksInAllOutputs"
-      "patchELF"
-      "patchPhase"
-      "patchShebangs"
-      "patchShebangsAuto"
-      "prependToVar"
-      "printLines"
-      "printPhases"
-      "printWords"
-      "recordPropagatedDependencies"
-      "runHook"
-      "runOneHook"
-      "runPhase"
-      "showPhaseFooter"
-      "showPhaseHeader"
-      "stripDirs"
-      "stripHash"
-      "substitute"
-      "substituteAll"
-      "substituteAllInPlace"
-      "substituteAllStream"
-      "substituteInPlace"
-      "substituteStream"
-      "unpackFile"
-      "unpackPhase"
-      "updateAutotoolsGnuConfigScriptsPhase"
-      "updateSourceDateEpoch"
     ];
   };
 

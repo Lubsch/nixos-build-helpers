@@ -80,6 +80,7 @@ testers.runNixOSTest {
       buildEnv = true;
       fixDependencies = true;
       fewerDerivations = true;
+      toplevel = true;
       switchToConfiguration = true;
       wrappers = true;
     };

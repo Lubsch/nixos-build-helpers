@@ -189,10 +189,7 @@ Linking is only part of `system.path`'s build. Of ~630 ms for the `desktop` conf
 (the daemon, the sandbox with ~1800 input paths), 40 ms in stdenv's setup, 76 ms linking, 231 ms
 in `postBuild` (`update-mime-database` 162 ms, `install-info` 62 ms) and 160 ms after it
 (registering the ~20k entries of the output, deleting the build directory). `buildEnv` also:
-- runs the build command without stdenv's setup when nothing needs it (no inputs with setup
-  hooks, and no stdenv function named in `postBuild`), with what of it a build command sees: its
-  shell options and exports (`SOURCE_DATE_EPOCH`, `TZ`, `GZIP_NO_TIMESTAMPS`, …) and `PATH`
-  from stdenv's tools. `tests/upstream.nix` compares that with stdenv's setup.
+- runs the build command without stdenv's setup, like [`toplevel`](#toplevel).
 - replaces the loop of `documentation.info` that runs `install-info` once per Info file (37 in
   `desktop`) with `nixos-build-helpers install-info`, a port of texinfo's `install-info.c` that
   does them all in one process and writes the same `dir` file, byte for byte. What it doesn't
@@ -261,6 +258,18 @@ What the options achieve:
   calls (`NIX_SHOW_STATS=1`, desktop configuration).
 - What remains is mostly nix's overhead per derivation (scheduling, sandbox setup), so having
   fewer derivations is the next lever.
+
+## toplevel
+
+Every change rebuilds the toplevel. Its build command is nixpkgs', run differently
+(`system.systemBuilderArgs`):
+- stdenv's setup takes about half of the time. `lib/stdenv-state.nix` runs it once, in a derivation
+  that only changes with stdenv, and saves what it leaves behind: functions, variables, shell
+  options. Loading that takes ~2 ms instead of ~40. With inputs, whose setup hooks could do
+  anything, the setup still runs. `tests/stdenv-state.nix` compares what a build command sees.
+- It starts a process for almost every link. stdenv's bash has `ln`, `mkdir` and `dirname` as
+  builtins that can be loaded (`lib/loadable-builtins.sh`), for the calls they do like coreutils.
+  That halves the number of processes (38 → 20).
 
 ## Wrapping instead of copying
 

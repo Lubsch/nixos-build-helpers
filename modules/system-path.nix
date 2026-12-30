@@ -2,7 +2,6 @@
 {
   config,
   lib,
-  pkgs,
   nixosBuildHelpersCommon,
   ...
 }:
@@ -12,7 +11,7 @@ let
     enabled
     exe
     upstreamPath
-    upstreamCode
+    stdenvState
     postBuildTools
     ;
 
@@ -38,62 +37,10 @@ let
             mimeUpdateByUs
           ] old.postBuild;
         }
-        // lib.optionalAttrs (canSkipStdenv upstreamPath) withoutStdenv
+        // lib.optionalAttrs (old.__structuredAttrs or false) { args = stdenvState.args { }; }
       )
     else
       upstreamPath;
-
-  # Run a buildCommand without stdenv's setup, which takes ~35 ms of system.path's build: what of
-  # it a buildCommand without inputs sees, i.e. its shell options, exports and PATH (see
-  # upstream-code.nix, whose `stdenv` tests/upstream.nix compares with stdenv's setup). Not its
-  # functions: canSkipStdenv keeps stdenv for a postBuild that mentions one.
-  withoutStdenv =
-    let
-      inherit (pkgs.stdenv) shell;
-    in
-    {
-      realBuilder = shell;
-      args = [
-        "-c"
-        ''
-          . "$NIX_ATTRS_SH_FILE"
-          set -e -o pipefail
-          shopt -s inherit_errexit nullglob
-          for o in "''${!outputs[@]}"; do export "$o=''${outputs[$o]}"; done
-          export PATH=${lib.makeBinPath pkgs.stdenv.initialPath} \
-            SHELL=${shell} CONFIG_SHELL=${shell} shell=${shell} \
-            SOURCE_DATE_EPOCH="''${SOURCE_DATE_EPOCH:-315532800}" TZ=UTC GZIP_NO_TIMESTAMPS=1 \
-            SSL_CERT_FILE=/no-cert-file.crt NIX_SSL_CERT_FILE=/no-cert-file.crt
-          eval "$buildCommand"
-        ''
-      ];
-    };
-
-  canSkipStdenv =
-    drv:
-    let
-      words = lib.filter (w: lib.isString w && w != "") (
-        builtins.split "[^[:alnum:]_]+" (drv.drvAttrs.postBuild or "")
-      );
-      stdenvFunctions = lib.genAttrs upstreamCode.stdenv.functions (_: null);
-    in
-    # Setup hooks of inputs would add to PATH or define functions
-    lib.all (a: drv.drvAttrs.${a} or [ ] == [ ]) [
-      "buildInputs"
-      "nativeBuildInputs"
-      "propagatedBuildInputs"
-      "propagatedNativeBuildInputs"
-      "depsBuildBuild"
-      "depsBuildBuildPropagated"
-      "depsBuildTarget"
-      "depsBuildTargetPropagated"
-      "depsHostHost"
-      "depsHostHostPropagated"
-      "depsTargetTarget"
-      "depsTargetTargetPropagated"
-    ]
-    && drv.drvAttrs.__structuredAttrs or false
-    && !lib.any (w: stdenvFunctions ? ${w}) words;
 
   # With fixDependencies, what modules get as config.system.path: the same attributes, but
   # interpolated it's /run/current-system/sw, without string context. So whatever refers to it

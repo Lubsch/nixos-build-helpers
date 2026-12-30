@@ -13,6 +13,7 @@
     ./modules/systemd-units.nix
     ./modules/system-path.nix
     ./modules/fewer-derivations.nix
+    ./modules/toplevel.nix
     # Faster switches, which change behaviour
     ./modules/switch-to-configuration.nix
     ./modules/systemd-boot.nix

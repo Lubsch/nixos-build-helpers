@@ -156,9 +156,9 @@ def bench_buildenv(a, overlay: bool, steady: Steady) -> list[dict]:
 def combos(overlay: bool) -> list[tuple[str, dict]]:
     etc = "etcOverlay" if overlay else "etc"
     singles = [{etc: True}, {"systemdUnits": True}, {"buildEnv": True}, {"fixDependencies": True},
-               {"fewerDerivations": True}]
+               {"fewerDerivations": True}, {"toplevel": True}]
     previous = all_builders(overlay) | {"fixDependencies": True}
-    every = previous | {"fewerDerivations": True}
+    every = previous | {"fewerDerivations": True, "toplevel": True}
     return [("upstream", {}), ("previous", previous)] + [("current", o) for o in singles + [every]]
 
 

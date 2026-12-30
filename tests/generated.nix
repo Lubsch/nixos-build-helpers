@@ -18,6 +18,7 @@ let
     buildEnv = [ false true ];
     fixDependencies = [ false true ];
     fewerDerivations = [ false true ];
+    toplevel = [ false true ];
   };
 in
 {
@@ -32,7 +33,7 @@ in
       chance = key: percent: number key 100 < percent;
       subset = key: percent: lib.filter (x: chance "${key}/${x}" percent);
 
-      # 7 and 48 are coprime: any 48 seeds in a row cover every combination.
+      # 7 and 96 are coprime: any 96 seeds in a row cover every combination.
       combination = lib.elemAt combinations (lib.mod (seed * 7) (lib.length combinations));
       inherit (combination) etcMode;
       # (etc with the overlay, but without etcOverlay, is what etcOverlay falls back to.)

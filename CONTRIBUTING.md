@@ -11,7 +11,7 @@ nix develop
 cargo test
 nix flake check -L                                       # all checks, including VM tests (~3 min)
 nix build -L .#checks.x86_64-linux.build-env-fuzz        # one of them
-nix run .#generated -- --from 1000 --count 48            # random configurations, new seeds
+nix run .#generated -- --from 1000 --count 96            # random configurations, new seeds
 nix build -L .#tests.generated.seed-1010                 # one of them, with its log
 ```
 
@@ -35,7 +35,7 @@ see whether a test notices something, break the builder on purpose.
   caught too. `buildEnv` is additionally compared on synthetic environments, including inputs
   both must reject. Outputs whose inputs come from another of our builders (e.g. units referring
   to `system.path`) are compared with store hashes normalized; everything else is byte-exact.
-  `nix build .#tests.matrix` runs all 48 combinations of options.
+  `nix build .#tests.matrix` runs all 96 combinations of options.
 - **Drift detection** (`upstream-code.nix`): hashes of the code in nixpkgs we reimplement or rely
   on (`builder.pl`, `build-composefs-dump.py`, `generateUnits`, the etc builder, the
   `install-info` loop of `documentation.nix` and texinfo's version, `xdg/mime.nix`'s
@@ -87,10 +87,8 @@ What can fail, and what to do:
   time (a path in a unit, a file in /etc, a restart trigger) works with `fixDependencies`; a use at
   build time (a derivation reading `system.path`'s contents) doesn't and needs an exception. Also
   add a new file to `systemPathUses.files`.
-- **What stdenv's setup provides** (`checks.upstream` prints the new exports or functions): a new
-  export that can change what `postBuild` writes needs to be set in `withoutStdenv` in
-  `modules/system-path.nix` (or marked as not set in `upstream-code.nix`); new functions go into the list as
-  printed, so that a `postBuild` using one keeps stdenv.
+- **`checks.stdenv-state`**: a buildCommand no longer sees the same with stdenv's state as saved by
+  `lib/stdenv-state.nix` as after stdenv's setup. The diff shows what's missing.
 - **texinfo's version**: diff `install-info/install-info.c` between the two releases and port what
   changed to `src/install_info.rs`. `nix build -L .#checks.x86_64-linux.install-info` compares it
   with the new install-info; for a longer run:

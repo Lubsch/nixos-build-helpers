@@ -39,7 +39,7 @@ COMMANDS = ["build-etc", "build-composefs-dump", "generate-units", "build-env", 
 
 
 def all_options(overlay: bool) -> dict:
-    return all_builders(overlay) | {"fixDependencies": True, "fewerDerivations": True}
+    return all_builders(overlay) | {"fixDependencies": True, "fewerDerivations": True, "toplevel": True}
 
 
 def structured_attrs(drv: str) -> dict:

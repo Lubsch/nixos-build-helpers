@@ -1,8 +1,8 @@
 """Compare random configurations with nixpkgs (tests/generated.nix).
 
-    nix run .#generated -- [--from SEED] [--count 48] [--jobs 2] [--nixpkgs FLAKE]
+    nix run .#generated -- [--from SEED] [--count 96] [--jobs 2] [--nixpkgs FLAKE]
 
-Uses the nix in PATH. Any 48 seeds in a row have every combination of options. Every seed gets its own nix process,
+Uses the nix in PATH. Any 96 seeds in a row have every combination of options. Every seed gets its own nix process,
 which needs ~1.5 GiB while it runs, --jobs of them at a time. Exits 1 if a seed fails, printing the
 differences. To look at one: nix build -L .#tests.generated.seed-<n>
 """
@@ -25,7 +25,7 @@ def build(args: list[str], seed: int) -> tuple[int, bool, str, float]:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--from", dest="first", type=int, default=0, metavar="SEED")
-    p.add_argument("--count", type=int, default=48)
+    p.add_argument("--count", type=int, default=96)
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--nixpkgs", help="another nixpkgs, e.g. github:NixOS/nixpkgs/nixos-unstable")
     a = p.parse_args()
