@@ -27,12 +27,14 @@ ones added later or outside nixpkgs. The toplevel's `sw` links the real one, whi
 system doesn't depend on `system.path` (it walks the derivation graph and prints the chain if it
 does). A module that reads the contents of `system.path` at build time would fail to build.
 
-What changes at run time: services that were restarted on every package change only because they
-referred to `system.path` aren't anymore. polkit's `restartTriggers` become constant, so polkit
-picks up actions of a newly added package only after `systemctl restart polkit` (or a reboot), and
-accounts-daemon new interfaces only after a restart too. Everything referring to it sees the new
-packages right after the switch, through `/run/current-system/sw`, also processes that were already
-running.
+What changes at run time: everything referring to it sees the new packages right after the switch,
+through `/run/current-system/sw`, also processes that were already running. But services that read
+its files only when they start aren't restarted by a changed unit anymore: dbus (system and session
+buses), polkit and accounts-daemon. So the activation script compares the files they read in the
+old and the new `system.path`, and asks switch-to-configuration to reload or restart those that
+run, if they differ. (nixpkgs does it on every package change.) A service of its own,
+`nixos-build-helpers-reload-user-dbus`, reloads the session buses. `tests/vm-packages.nix` compares
+what they find after a switch with nixpkgs.
 
 `fewerDerivations` removes derivations from the way between a change and the toplevel. Each
 level costs ~0.1 s, mostly nix's scheduling, even when the build itself takes milliseconds:

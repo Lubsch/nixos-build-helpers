@@ -100,6 +100,8 @@ testers.runNixOSTest {
                 "systemctl show -p UnitFileState,FragmentPath,DropInPaths,Names nbh-test.service systemd-journald.service"]:
         # (Paths in the store differ, e.g. DropInPaths in system-units without the overlay.)
         ours, theirs = (re.sub("/nix/store/[a-z0-9]{32}-", "/nix/store/<hash>-", m.succeed(cmd)) for m in (machine, reference))
+        # (fixDependencies adds one. Columns are as wide as the longest name.)
+        ours, theirs = (re.sub(" +", " ", re.sub("(?m)^nixos-build-helpers-reload-user-dbus[.]service .*\n", "", o)) for o in (ours, theirs))
         assert ours == theirs, f"{cmd}:\n{ours}\nvs. without nixos-build-helpers:\n{theirs}"
 
     machine.succeed("systemctl is-active nbh-test.service")

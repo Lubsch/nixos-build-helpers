@@ -22,7 +22,8 @@ For any nixpkgs, and a configuration `C` that it builds:
 - **Store hashes**, when an output refers to another output that one of our builders built. Names
   still have to match.
 - **`fixDependencies`**: `/run/current-system/sw` instead of the path of `system.path`, wherever
-  a module refers to it.
+  a module refers to it. The activation script and a service reload dbus, polkit and accounts-daemon
+  when their files in it change.
 - **`fewerDerivations`**: units link to files in one output instead of one per unit, with the same
   contents. The toplevel has the additional links `etc-metadata-image` and `etc-basedir`, through
   which its activation script finds /etc.
@@ -50,7 +51,7 @@ cover them. Their guarantee is that the system ends up in the same state, except
 | 3 | `tests.matrix`: every combination on one configuration | `nix run .#generated`: any 96 seeds in a row have every combination, each on another configuration |
 | 4 | `install-info`, `update-mime-database`: must not fall back on real files | the same: must fall back rather than differ |
 | 5 | `fallback`; `upstream` finds unknown code in this flake's nixpkgs | |
-| Switching | `vm`, `vm-overlay`, `systemd-boot` | |
+| Switching | `vm`, `vm-overlay`, `vm-packages-*`, `systemd-boot` | |
 
 `nix flake check` runs all but `tests.matrix` and most of the random configurations. Random cases
 are chosen by a seed (`TEST_SEED`, `--from`), so a failure can be reproduced, and new seeds test
@@ -90,6 +91,10 @@ its patch has a file per version.
   how switch-to-configuration is wrapped) fails the build instead of turning the option off.
 - Only this repository's `upstream` check notices, not the module in a system with another nixpkgs:
   a use of `system.path` in a NixOS module that has none so far (`fixDependencies`).
+- `fixDependencies` gives every module `/run/current-system/sw` as `config.system.path`, also modules
+  from elsewhere. One that reads it while building fails, or finds nothing, and has to use
+  `config.system.build.systemPath`. A service that sees only the store paths its unit refers to
+  (`confinement`, `RootDirectory`) doesn't see it. If neither can be changed, turn the option off.
 - If nixpkgs or another module gives `system.path` an `apply` of its own, evaluation fails ("already
   declared"), instead of the option being off.
 - aarch64-linux evaluates the same code, but isn't tested.

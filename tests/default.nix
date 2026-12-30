@@ -223,7 +223,8 @@ let
           inherit options;
         };
       test = mk { fixDependencies = true; };
-      ref = mk { };
+      # What fixDependencies adds on purpose (tests/vm-packages.nix tests it)
+      ref = (mk { }).extendModules { modules = [ ../lib/reload-for-packages.nix ]; };
       c = test.config;
       sw = "/run/current-system/sw";
       expectedDbus = map (
@@ -359,6 +360,8 @@ let
     };
     vm = pkgs.callPackage ./vm.nix { overlay = false; };
     vm-overlay = pkgs.callPackage ./vm.nix { overlay = true; };
+    vm-packages-dbus = pkgs.callPackage ./vm-packages.nix { implementation = "dbus"; };
+    vm-packages-broker = pkgs.callPackage ./vm-packages.nix { implementation = "broker"; };
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };
   };
 

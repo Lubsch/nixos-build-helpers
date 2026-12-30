@@ -2,6 +2,7 @@
 {
   config,
   lib,
+  pkgs,
   nixosBuildHelpersCommon,
   ...
 }:
@@ -53,7 +54,7 @@ in
 {
   options.nixosBuildHelpers = {
     buildEnv = mkEnableOption "the faster builder for `system.path`";
-    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. Services that were restarted on every package change because they referred to it (polkit's restartTriggers, accounts-daemon's XDG_DATA_DIRS) aren't anymore (see docs/design.md)";
+    fixDependencies = mkEnableOption "removing the dependencies on `system.path` (of /etc, units, …): `config.system.path` refers to /run/current-system/sw, so they build in parallel and aren't rebuilt when only packages change. dbus, polkit and accounts-daemon are reloaded or restarted when files they read changed, not on every package change (see docs/design.md)";
   };
 
   options.system.path = lib.mkOption {
@@ -68,6 +69,8 @@ in
   };
 
   config = lib.mkMerge [
+
+    (mkIf enabled.fixDependencies (import ../lib/reload-for-packages.nix { inherit config lib pkgs; }))
 
     (mkIf enabled.fixDependencies {
       # The real one, e.g. for `nix build .#nixosConfigurations.<name>.config.system.build.systemPath`

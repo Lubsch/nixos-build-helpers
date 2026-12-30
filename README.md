@@ -53,7 +53,7 @@ These build the same system, faster:
 | `etcOverlay` | builds /etc and its metadata image together (with `system.etc.overlay`), implies `etc` |
 | `systemdUnits` | builds the system, user, initrd and nspawn units |
 | `buildEnv` | builds `system.path`, including its `install-info` and `update-mime-database` runs |
-| `fixDependencies` | /etc and units no longer depend on `system.path`, so a new package doesn't rebuild them. Services that were restarted on every package change only because of that (polkit, accounts-daemon) aren't anymore |
+| `fixDependencies` | /etc and units no longer depend on `system.path`, so a new package doesn't rebuild them. dbus, polkit and accounts-daemon are reloaded or restarted when files they read changed, not on every package change |
 | `fewerDerivations` | fewer build steps between a change and the finished system |
 | `toplevel` | builds the finished system, which every change rebuilds, with less overhead |
 
