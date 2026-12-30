@@ -73,6 +73,7 @@ testers.runNixOSTest {
       module
     ];
     nixosBuildHelpers = {
+      failOnUpstreamChanges = true;
       etc = !overlay;
       etcOverlay = overlay;
       systemdUnits = true;

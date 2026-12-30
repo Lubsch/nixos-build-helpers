@@ -1,0 +1,40 @@
+# switchToConfiguration: a patched switch-to-configuration (changes behaviour)
+{
+  config,
+  lib,
+  pkgs,
+  nixosBuildHelpersCommon,
+  ...
+}:
+let
+  inherit (lib) mkIf mkEnableOption;
+  inherit (nixosBuildHelpersCommon) enabled;
+
+  # switch-to-configuration with ../patches/switch-to-configuration.patch (see docs/design.md).
+  upstreamSwitchToConfiguration = lib.getExe pkgs.switch-to-configuration-ng;
+
+  switchToConfiguration = pkgs.switch-to-configuration-ng.overrideAttrs (old: {
+    patches = old.patches or [ ] ++ [ ../patches/switch-to-configuration.patch ];
+  });
+in
+{
+  options.nixosBuildHelpers = {
+    switchToConfiguration = mkEnableOption "a patched `switch-to-configuration` that waits less: 10 ms instead of 250 ms for systemd's events to settle, and the user managers are only reexecuted when their systemd or user.conf changes, and only reloaded when something on their unit search path, their generators or what those read changed with the toplevel, and the unit files of the active units are looked up in one batch of D-Bus calls instead of one call after the other. Unlike the other options, this changes behaviour (see docs/design.md)";
+  };
+
+  config = lib.mkMerge [
+    (mkIf (enabled.switchToConfiguration && config.system.switch.enable) {
+      # Upstream's wrapper, which sets the environment, with the program it wraps replaced.
+      # Replacing the program in upstream's builder commands would need them from the system
+      # without our options, whose activation script is another one with fewerDerivations.
+      system.activatableSystemBuilderCommands = lib.mkAfter ''
+        wrapped=$out/bin/.switch-to-configuration-wrapped
+        if [[ $(readlink "$wrapped") != ${upstreamSwitchToConfiguration} ]]; then
+          echo "nixosBuildHelpers.switchToConfiguration: switch-to-configuration isn't wrapped as before. nixos-build-helpers needs an update." >&2
+          exit 1
+        fi
+        ln -sfn ${lib.getExe switchToConfiguration} "$wrapped"
+      '';
+    })
+  ];
+}

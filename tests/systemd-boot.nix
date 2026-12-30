@@ -12,6 +12,7 @@ testers.runNixOSTest {
     {
       imports = [ module ];
       nixosBuildHelpers.systemdBoot = true;
+      nixosBuildHelpers.failOnUpstreamChanges = true;
       boot.loader.systemd-boot.enable = true;
       boot.loader.efi.canTouchEfiVariables = false;
       virtualisation.emptyDiskImages = [ 64 ];

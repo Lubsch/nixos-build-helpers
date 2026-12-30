@@ -33,7 +33,8 @@ let
         ../module.nix
         {
           nixpkgs.pkgs = pkgs;
-          nixosBuildHelpers = noOptions // options;
+          # An option that falls back to nixpkgs would be compared with itself
+          nixosBuildHelpers = noOptions // { failOnUpstreamChanges = true; } // options;
         }
       ];
     };
@@ -333,6 +334,10 @@ let
         touch $out
       '';
     upstream = pkgs.callPackage ./upstream.nix { };
+    fallback = import ./fallback.nix {
+      inherit lib pkgs nixpkgs mkSystem;
+      config = configs.minimal;
+    };
     vm = pkgs.callPackage ./vm.nix { overlay = false; };
     vm-overlay = pkgs.callPackage ./vm.nix { overlay = true; };
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };

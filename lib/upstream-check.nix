@@ -1,13 +1,12 @@
-# The checks of ../upstream-code.nix at evaluation time, against the nixpkgs a system is built with.
-# Returns a message per change that concerns an enabled option.
+# What nixpkgs changed of the code in ../upstream-code.nix, against the nixpkgs a system is built
+# with: a list of { options, changed, what }, where `options` can't be used if `changed`.
 {
   lib,
+  code,
   # Root of the nixpkgs that pkgs/… resp. nixos/… files are read from: a system's modules and its
   # pkgs can come from different checkouts.
   pkgsRoot,
   nixosRoot,
-  # option name -> bool
-  enabled,
   # the texinfo whose install-info system.path runs, the update-mime-database it runs, and
   # what that one uses; whether system.path's postBuild runs them
   texinfo,
@@ -18,8 +17,6 @@
   libxml2,
 }:
 let
-  code = import ../upstream-code.nix;
-
   pathOf = file: (if lib.hasPrefix "pkgs/" file then pkgsRoot else nixosRoot) + "/${file}";
   lines =
     text:
@@ -63,11 +60,10 @@ let
       builtins.hashString "sha256" (withNewlines (inRange range (builtins.readFile path)));
 
   describe = r: r.file + lib.optionalString (r.range != null) " (from `${r.range.from}` to `${r.range.to}`)";
-  any = lib.any (o: enabled.${o} or false);
 
   reimplemented = map (r: {
     options = r.options;
-    changed = hashOf r != r.sha256;
+    changed = !lib.elem (hashOf r) r.known;
     what = describe r;
   }) code.reimplemented;
 
@@ -79,22 +75,26 @@ let
 
   texinfoChanged = {
     options = [ "buildEnv" ];
-    active = runsInstallInfo;
     changed =
-      !lib.elem texinfo.version code.texinfo.versions
-      || map toString (texinfo.patches or [ ]) != code.texinfo.patches;
-    what = "texinfo (${texinfo.version}), whose install-info src/install_info.rs reimplements";
+      runsInstallInfo
+      && (
+        !lib.elem texinfo.version code.texinfo.versions
+        || map toString (texinfo.patches or [ ]) != code.texinfo.patches
+      );
+    what = "texinfo (${texinfo.version})";
   };
 
   mimeChanged = with code.sharedMimeInfo; {
     options = [ "buildEnv" ];
-    active = runsUpdateMimeDatabase;
     changed =
-      !lib.elem shared-mime-info.version versions
-      || map toString (shared-mime-info.patches or [ ]) != patches
-      || !lib.elem glib.version code.sharedMimeInfo.glib
-      || !lib.elem libxml2.version code.sharedMimeInfo.libxml2;
-    what = "shared-mime-info (${shared-mime-info.version}, glib ${glib.version}, libxml2 ${libxml2.version}), whose update-mime-database src/update_mime_database.rs reimplements";
+      runsUpdateMimeDatabase
+      && (
+        !lib.elem shared-mime-info.version versions
+        || map toString (shared-mime-info.patches or [ ]) != patches
+        || !lib.elem glib.version code.sharedMimeInfo.glib
+        || !lib.elem libxml2.version code.sharedMimeInfo.libxml2
+      );
+    what = "shared-mime-info (${shared-mime-info.version}, glib ${glib.version}, libxml2 ${libxml2.version})";
   };
 
   # grep -H 'system\.path\b' <files> | LC_ALL=C sort
@@ -116,11 +116,10 @@ let
           else
             [ "${file}: missing" ];
       in
-      builtins.hashString "sha256" (withNewlines (lib.sort (a: b: a < b) (lib.concatMap matches files)))
-      != sha256;
+      !lib.elem (builtins.hashString "sha256" (
+        withNewlines (lib.sort (a: b: a < b) (lib.concatMap matches files))
+      )) known;
     what = "the uses of system.path in nixos/modules";
   };
 in
-map (c: "nixosBuildHelpers.${lib.concatStringsSep "/" c.options}: nixpkgs changed ${c.what}, which nixos-build-helpers reimplements or relies on.") (
-  lib.filter (c: any c.options && (c.active or true) && c.changed) (reimplemented ++ [ inlineMax texinfoChanged mimeChanged systemPathUses ])
-)
+reimplemented ++ [ inlineMax texinfoChanged mimeChanged systemPathUses ]

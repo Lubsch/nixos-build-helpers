@@ -35,7 +35,8 @@ in
       # 7 and 48 are coprime: any 48 seeds in a row cover every combination.
       combination = lib.elemAt combinations (lib.mod (seed * 7) (lib.length combinations));
       inherit (combination) etcMode;
-      overlay = if etcMode == null then chance "overlay" 50 else etcMode == "etcOverlay";
+      # (etc with the overlay, but without etcOverlay, is what etcOverlay falls back to.)
+      overlay = etcMode == "etcOverlay" || chance "overlay" 50;
 
       etcEntry =
         i:

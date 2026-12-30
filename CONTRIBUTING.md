@@ -44,11 +44,12 @@ see whether a test notices something, break the builder on purpose.
   `fewerDerivations`). The versions of texinfo and shared-mime-info only count when `system.path`
   runs them (`documentation.info`, `xdg.mime`). The module checks those of the enabled options at
   evaluation time against
-  the nixpkgs the system is built with (`lib/upstream-check.nix`, a few ms), so a nixpkgs that
-  follows yours fails the build, not only this repository's `nix flake check`.
+  the nixpkgs the system is built with (`lib/upstream-check.nix`, a few ms), and turns
+  an option off whose code it doesn't know (`tests/fallback.nix`). All other tests set
+  `failOnUpstreamChanges`, so that they never compare nixpkgs with itself.
   `tests/upstream.nix` checks the same with sed and grep (which also tests the module's
   implementation) and searches all of `nixos/modules` for new uses of `system.path`. Review the
-  upstream change, port it with a test, update the hash.
+  upstream change, port it with a test, add the hash.
 - **VM tests** boot a system with all options, with and without the overlay, and switch to a
   changed configuration (units must be restarted, /etc updated).
   With `switchToConfiguration`, a user manager (a lingering user) must neither be reexecuted nor
@@ -76,18 +77,19 @@ nixpkgs' tools (install-info, update-mime-database, stdenv's setup) then use tha
 What can fail, and what to do:
 
 - **A hash in `upstream-code.nix`** (`checks.upstream` prints `CHANGED: <file> (<range>):
-  <hash>`, the module fails with `nixpkgs changed <file>`): review the change, e.g.
+  <hash>`, the module warns and turns the option off): review the change, e.g.
   `git diff <old-rev> <new-rev> -- <file>` in nixpkgs. Port what changed to the builder that
   reimplements it (and add a case to `tests/configs.nix` or `tests/fixtures.nix` that exercises it),
-  then replace the hash with the printed one. For a change that doesn't matter (a comment,
-  formatting), only the hash.
+  then add the printed hash to `known`, with a note on what
+  changed. For a change that doesn't matter (a comment, formatting), only the hash. Older versions stay listed as long as
+  [a supported nixpkgs](docs/compatibility.md#supported-nixpkgs) has them, if the output is the same.
 - **The uses of `system.path`**: look at what's new or changed in the printed lines. A use at run
   time (a path in a unit, a file in /etc, a restart trigger) works with `fixDependencies`; a use at
   build time (a derivation reading `system.path`'s contents) doesn't and needs an exception. Also
   add a new file to `systemPathUses.files`.
 - **What stdenv's setup provides** (`checks.upstream` prints the new exports or functions): a new
   export that can change what `postBuild` writes needs to be set in `withoutStdenv` in
-  `module.nix` (or marked as not set in `upstream-code.nix`); new functions go into the list as
+  `modules/system-path.nix` (or marked as not set in `upstream-code.nix`); new functions go into the list as
   printed, so that a `postBuild` using one keeps stdenv.
 - **texinfo's version**: diff `install-info/install-info.c` between the two releases and port what
   changed to `src/install_info.rs`. `nix build -L .#checks.x86_64-linux.install-info` compares it
@@ -107,7 +109,7 @@ What can fail, and what to do:
 - **nixos-init's bootspec extension has a new field**: if it refers to /etc, `fewerDerivations`
   must add it in the toplevel's builder like `etc_metadata_image`; then add it to
   `nixosInitBootspecFields`.
-- **An assertion about the shape of nixpkgs' code** (the arguments of `generateUnits`, buildEnv's
+- **A check of the shape of nixpkgs' code** (`upstreamChecks` in `modules/common.nix`: buildEnv's
   build command, the etc activation commands, the wrappers script) or **a patch that doesn't
   apply** (`patches/switch-to-configuration.patch`, `patches/systemd-boot-builder.patch`): adapt
   the module, or rebase the patch onto the new file. The VM tests and `tests/systemd-boot.nix`
@@ -115,8 +117,12 @@ What can fail, and what to do:
 - **A differential test** (`compare-trees.py` lists the differing entries): nixpkgs' output
   changed in a way the hashes don't cover, e.g. through a dependency of a builder. Port it.
 
-Until nixos-build-helpers is updated, `nixosBuildHelpers.allowUpstreamChanges = true` builds a
-system with a newer nixpkgs anyway (with warnings), or disable the affected option.
+Until then, users get nixpkgs' own builder for the option concerned (`modules/common.nix`,
+`enabled`). A new check of what nixpkgs looks like goes into `upstreamChecks` there, not into an
+assertion.
+
+To compare random configurations on another nixpkgs:
+`nix run .#generated -- --nixpkgs github:NixOS/nixpkgs/nixos-unstable --count 12`.
 
 ## Benchmarks
 

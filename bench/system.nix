@@ -42,6 +42,8 @@ let
       imports = [ module ];
       nixosBuildHelpers = lib.mkOverride 10 (
         lib.mapAttrs (_: _: false) (removeAttrs options.nixosBuildHelpers [ "allowUpstreamChanges" ])
+        # Don't measure nixpkgs instead of an option that falls back to it
+        // lib.optionalAttrs (variant == "current") { failOnUpstreamChanges = true; }
         // lib.optionalAttrs (variant != "upstream") variantOptions
       );
     };

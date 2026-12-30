@@ -61,11 +61,15 @@ These make the switch itself faster, and change its behaviour in small ways. Rea
 | `systemdBoot` | a systemd-boot installer that starts fewer processes |
 | `wrappers` | keeps the setuid wrappers when they didn't change |
 
-## When nixpkgs changes
+## Which nixpkgs
 
-If your nixpkgs changed code that an enabled option replaces, evaluation fails and says so, instead
-of building something different. Until nixos-build-helpers is updated, disable that option or set
-`nixosBuildHelpers.allowUpstreamChanges = true` to get a warning instead.
+Any. An option is only used if nixos-build-helpers knows the code in your nixpkgs that it replaces.
+Otherwise you get a warning, the option is off, and nixpkgs builds that part itself: slower, but
+the same system. To have every option available, use the current stable release or a
+`nixos-unstable` since then ([details](docs/compatibility.md#supported-nixpkgs)).
+
+With `nixosBuildHelpers.failOnUpstreamChanges = true` it's an error instead. With
+`allowUpstreamChanges = true` the option is used anyway, and its output may differ from nixpkgs'.
 
 ## More
 

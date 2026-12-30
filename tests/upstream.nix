@@ -2,7 +2,7 @@
 #
 # The differential tests only cover what our test configurations exercise. These hashes make sure
 # someone looks at every upstream change of a reimplemented builder: review the change, port it
-# (with a test) if needed, then update the hash in ../upstream-code.nix.
+# (with a test) if needed, then add the hash to ../upstream-code.nix.
 #
 # The module checks the same at evaluation time, in Nix (../lib/upstream-check.nix), against the
 # nixpkgs a system is built with. This checks with sed and grep, which also tests that
@@ -15,9 +15,9 @@
 let
   code = import ../upstream-code.nix;
   hash = "sha256sum | cut -d' ' -f1";
-  check = what: actual: expected: ''
+  check = what: actual: known: ''
     actual=$(${actual})
-    if [ "$actual" != ${expected} ]; then
+    if [[ " ${toString known} " != *" $actual "* ]]; then
       echo "CHANGED: ${what}: $actual"
       failed=1
     fi
@@ -46,7 +46,7 @@ runCommand "test-upstream" { __structuredAttrs = true; } ''
         "sha256sum < ${r.file} | cut -d' ' -f1"
       else
         "sed -E -n ${lib.escapeShellArg "/^${r.range.from}$/,/^${r.range.to}$/p"} ${r.file} | ${hash}"
-    ) r.sha256
+    ) r.known
   ) code.reimplemented}
 
   grep -qF ${lib.escapeShellArg code.etcInlineContentMax.text} ${code.etcInlineContentMax.file} \
@@ -55,11 +55,11 @@ runCommand "test-upstream" { __structuredAttrs = true; } ''
   # The files the module checks, and all of nixos/modules for uses in other files
   ${check "the uses of system.path in the listed files"
     "${grepUses} ${toString code.systemPathUses.files} | LC_ALL=C sort | ${hash}"
-    code.systemPathUses.sha256
+    code.systemPathUses.known
   }
   ${check "the uses of system.path in nixos/modules (in a file not listed in upstream-code.nix?)"
     "${grepUses} -r --include='*.nix' nixos/modules | LC_ALL=C sort | ${hash}"
-    code.systemPathUses.sha256
+    code.systemPathUses.known
   }
   [ $failed = 0 ] || ${grepUses} -r --include='*.nix' nixos/modules | LC_ALL=C sort
 

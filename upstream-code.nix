@@ -1,12 +1,15 @@
 # Code in nixpkgs that nixos-build-helpers reimplements or relies on, by the options that do.
 #
-# Checked twice, so that a nixpkgs change fails loudly wherever it shows up:
+# `known` lists the SHA-256 of every reviewed version of a piece of code, for which our output is
+# nixpkgs'. A nixpkgs is supported by an option if it has a known version of each of its pieces.
+#
+# Checked twice:
 # - by the module, at evaluation time, for the enabled options, against the nixpkgs the system is
-#   built with (lib/upstream-check.nix, in Nix)
+#   built with (lib/upstream-check.nix, in Nix). An option with an unknown piece isn't used.
 # - by tests/upstream.nix against this flake's nixpkgs (with sed and grep, which also checks the
 #   module's implementation)
 #
-# On a change: review it, port it (with a test) if needed, then update the hash.
+# On a change: review it, port it (with a test) if needed, then add the hash.
 {
   # Whole files (`range = null`) or the lines from one matching `range.from` to the next one
   # matching `range.to`, both included (sed -E -n '/^from$/,/^to$/p'). Patterns are POSIX extended
@@ -16,13 +19,13 @@
       options = [ "buildEnv" ];
       file = "pkgs/build-support/buildenv/builder.pl";
       range = null;
-      sha256 = "71e762e76f4efc9178dc2048e3e418811f3cb521e9e80321eb36f9091623eb82";
+      known = [ "71e762e76f4efc9178dc2048e3e418811f3cb521e9e80321eb36f9091623eb82" ];
     }
     {
       options = [ "etcOverlay" ];
       file = "nixos/modules/system/etc/build-composefs-dump.py";
       range = null;
-      sha256 = "440c68d7363f2e9be32d3860ef1c48049722108ac8cffb97662944d06cb50c71";
+      known = [ "440c68d7363f2e9be32d3860ef1c48049722108ac8cffb97662944d06cb50c71" ];
     }
     {
       options = [ "systemdUnits" ];
@@ -31,7 +34,10 @@
         from = "  generateUnits =.*";
         to = "  makeJobScript =.*";
       };
-      sha256 = "04ab63fd88682f36f4c81b78dbe7c0d98ddcc50ae53cba3454e60230d66af74f";
+      known = [
+        "04ab63fd88682f36f4c81b78dbe7c0d98ddcc50ae53cba3454e60230d66af74f"
+        "c8f942796bd7cd072bf5ea8e47afdc7cd0463225c8c32bfb49d9be429df77aa8" # 2026-12-21: quotes the upstream units, which we get as lists
+      ];
     }
     {
       options = [
@@ -43,7 +49,7 @@
         from = "  etc =";
         to = "  etcHardlinks =.*";
       };
-      sha256 = "482d461bba6a0a21e513228fefff11ebc6afcd014bcf6842fa253842600e78f1";
+      known = [ "482d461bba6a0a21e513228fefff11ebc6afcd014bcf6842fa253842600e78f1" ];
     }
     {
       # The install-info loop that buildEnv runs in one process (src/install_info.rs)
@@ -53,7 +59,7 @@
         from = "      environment.extraSetup = ''";
         to = "      '';";
       };
-      sha256 = "74c53ba43fc937f5a905a063f73111b27e6220dd66812aef747b193f1218a7af";
+      known = [ "74c53ba43fc937f5a905a063f73111b27e6220dd66812aef747b193f1218a7af" ];
     }
     {
       # The update-mime-database that buildEnv runs ported (src/update_mime_database.rs)
@@ -63,7 +69,21 @@
         from = "    environment.extraSetup = ''";
         to = "    '';";
       };
-      sha256 = "fff446e4860c9d9107dd31c2e1b04ea3f3945470aa89f62859b6910e2bcfc1fe";
+      known = [ "fff446e4860c9d9107dd31c2e1b04ea3f3945470aa89f62859b6910e2bcfc1fe" ];
+    }
+    {
+      # patches/switch-to-configuration.patch applies to it
+      options = [ "switchToConfiguration" ];
+      file = "pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs";
+      range = null;
+      known = [ "b13d2db0ba7a98fc069fa0cb94a02c2096f0964af9a02ddbe0a1ad3f3a2be8a3" ];
+    }
+    {
+      # patches/systemd-boot-builder.patch applies to it
+      options = [ "systemdBoot" ];
+      file = "nixos/modules/system/boot/loader/systemd-boot/systemd-boot-builder.py";
+      range = null;
+      known = [ "d4f845ab2243b2780711e832c7ca1e5341b8c898a67df7852b576d92f4c1f8d5" ];
     }
   ];
 
@@ -122,11 +142,14 @@
       "nixos/modules/services/x11/desktop-managers/lxqt.nix"
       "nixos/modules/system/activation/top-level.nix"
     ];
-    sha256 = "c9f971379eb21bf89f1ddcd038c97ac2096e71f3a51c647dd48a11a43b7096ae";
+    known = [
+      "c9f971379eb21bf89f1ddcd038c97ac2096e71f3a51c647dd48a11a43b7096ae"
+      "213c3476220b9d19c51832a8859a00116483db3f5b87d73db574fc47cd87b522" # 2026-12: polkit's restartTriggers over several lines
+    ];
   };
 
   # buildEnv builds system.path without stdenv's setup (~35 ms), with what of it a buildCommand
-  # without inputs sees (`withoutStdenv` in module.nix). tests/upstream.nix compares this with what
+  # without inputs sees (`withoutStdenv` in modules/system-path.nix). tests/upstream.nix compares this with what
   # stdenv's setup provides.
   stdenv = {
     # Exported by stdenv's setup, besides what nix sets. `withoutStdenv` sets all but the marked.
