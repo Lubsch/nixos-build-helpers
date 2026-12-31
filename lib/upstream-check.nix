@@ -66,7 +66,8 @@ let
     what = "${file} (`${text}`, INLINE_CONTENT_MAX in build_composefs_dump.rs)";
   };
 
-  # grep -H 'system\.path\b' <files> | LC_ALL=C sort
+  # The lines matching system\.path\b, sorted bytewise. One without ` = ` comes after the last line
+  # before it that has one: the setting it's in, e.g. `reloadTriggers = [`.
   systemPathUses = with code.systemPathUses; rec {
     options = [ "fixDependencies" ];
     changed = !lib.elem hash known;
@@ -78,10 +79,18 @@ let
             path = pathOf file;
           in
           if builtins.pathExists path then
-            map (l: "${file}:${l}") (
-              lib.filter (l: builtins.match ".*system\\.path([^[:alnum:]_].*)?" l != null) (
-                lines (builtins.readFile path)
-              )
+            let
+              all = lines (builtins.readFile path);
+              isSetting = lib.hasInfix " = ";
+              setting = i: lib.findFirst isSetting "" (lib.reverseList (lib.take i all));
+            in
+            lib.concatLists (
+              lib.imap0 (
+                i: l:
+                lib.optional (builtins.match ".*system\\.path([^[:alnum:]_].*)?" l != null) (
+                  "${file}:" + lib.optionalString (!isSetting l) (setting i) + l
+                )
+              ) all
             )
           else
             [ "${file}: missing" ];

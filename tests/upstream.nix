@@ -11,6 +11,7 @@
   lib,
   path,
   runCommand,
+  writeText,
 }:
 let
   code = import ../upstream-code.nix;
@@ -22,7 +23,14 @@ let
       failed=1
     fi
   '';
-  grepUses = "grep -H 'system\\.path\\b'";
+  # Prints the uses of system.path in files, with the setting they're in (see lib/upstream-check.nix)
+  uses = writeText "uses.awk" ''
+    FNR == 1 { setting = "" }
+    / = / { setting = $0 }
+    /system\.path([^[:alnum:]_]|$)/ { print FILENAME ":" (/ = / ? "" : setting) $0 }
+  '';
+  usesListed = "awk -f ${uses} ${toString code.systemPathUses.files}";
+  usesAll = "grep -rlZ --include='*.nix' 'system\\.path' nixos/modules | xargs -0 awk -f ${uses}";
 in
 runCommand "test-upstream" { __structuredAttrs = true; } ''
   failed=0
@@ -44,14 +52,14 @@ runCommand "test-upstream" { __structuredAttrs = true; } ''
 
   # The files the module checks, and all of nixos/modules for uses in other files
   ${check "the uses of system.path in the listed files"
-    "${grepUses} ${toString code.systemPathUses.files} | LC_ALL=C sort | ${hash}"
+    "${usesListed} | LC_ALL=C sort | ${hash}"
     code.systemPathUses.known
   }
   ${check "the uses of system.path in nixos/modules (in a file not listed in upstream-code.nix?)"
-    "${grepUses} -r --include='*.nix' nixos/modules | LC_ALL=C sort | ${hash}"
+    "${usesAll} | LC_ALL=C sort | ${hash}"
     code.systemPathUses.known
   }
-  [ $failed = 0 ] || ${grepUses} -r --include='*.nix' nixos/modules | LC_ALL=C sort
+  [ $failed = 0 ] || ${usesAll} | LC_ALL=C sort
 
   [ $failed = 0 ] && touch $out
 ''

@@ -72,7 +72,11 @@ in
       lib.types.submodule (
         { name, ... }:
         {
+          # In one or the other, depending on nixpkgs' version
           options.restartTriggers = lib.mkOption {
+            apply = if name == "polkit" then resolveAtRunTime else lib.id;
+          };
+          options.reloadTriggers = lib.mkOption {
             apply = if name == "polkit" then resolveAtRunTime else lib.id;
           };
         }

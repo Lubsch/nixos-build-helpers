@@ -117,8 +117,11 @@ testers.runNixOSTest {
     # Nothing is restarted or reloaded for a package without such files
     def dbus_reloads():
         return int(machine.execute("journalctl -o cat _PID=1 | grep -cE '^Reloaded .*(D-Bus|dbus)'")[1])
+    def polkit_reloads():
+        return machine.execute("journalctl -o cat _PID=1 | grep -c '^Reloaded .*Authorization Manager'")[1]
     def state():
-        return machine.succeed("systemctl show -P InvocationID polkit.service accounts-daemon.service"), dbus_reloads()
+        ids = machine.succeed("systemctl show -P InvocationID polkit.service accounts-daemon.service")
+        return ids, dbus_reloads(), polkit_reloads()
     before = state()
     assert before[1] >= 2, f"{before[1]} reloads for the package"
     out = machine.succeed(f"{base['machine']}/specialisation/unrelated/bin/switch-to-configuration test 2>&1")

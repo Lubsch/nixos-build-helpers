@@ -101,7 +101,8 @@ What can fail, and what to do:
   then add the printed hash to `known`, with a note on what
   changed. For a change that doesn't matter (a comment, formatting), only the hash. Older versions stay listed as long as
   [a supported nixpkgs](docs/compatibility.md#supported-nixpkgs) has them, if the output is the same.
-- **The uses of `system.path`**: look at what's new or changed in the printed lines. A use at run
+- **The uses of `system.path`**: look at what's new or changed in the printed lines. A line without ` = ` is printed after the
+  setting it is in: a move to another setting matters too. A use at run
   time (a path in a unit, a file in /etc, a restart trigger) works with `fixDependencies`; a use at
   build time (a derivation reading `system.path`'s contents) doesn't and needs an exception. Also
   add a new file to `systemPathUses.files`.

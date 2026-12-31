@@ -17,11 +17,11 @@ What the options change and why, in detail. The guarantee they're held to is in
 `fixDependencies` doesn't replace a builder but cuts the dependencies on `system.path`:
 upstream, /etc links the dbus configuration and `/etc/terminfo` (and through dbus, the units)
 to `system.path`, so /etc is rebuilt whenever a package is added or removed, and can't be built
-before `system.path` is. Other modules do the same: polkit's `restartTriggers`, the environment
+before `system.path` is. Other modules do the same: polkit's `restartTriggers` or `reloadTriggers`, the environment
 of accounts-daemon and paretosecurity, the crontabs of cron and fcron, GNOME's and LXQt's session
 variables. With `fixDependencies`, the settings that make /etc or the units of most systems depend
 on it get `/run/current-system/sw` instead, the same `system.path` at run time: dbus' packages,
-`/etc/terminfo`, polkit's `restartTriggers`, accounts-daemon's `XDG_DATA_DIRS` and GNOME's directory of
+`/etc/terminfo`, polkit's triggers, accounts-daemon's `XDG_DATA_DIRS` and GNOME's directory of
 Nautilus extensions. `config.system.path` itself stays the real one. So any other module works as with
 nixpkgs, also one that reads `system.path` while building, and only makes /etc or its unit depend on
 it, as there (cron with `systemCronJobs`, fcron, paretosecurity, LXQt). Use

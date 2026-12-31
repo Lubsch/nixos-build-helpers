@@ -272,8 +272,19 @@ let
         lib.elem fixtures.dbusOnly c.services.dbus.packages
       )}
       ${check "terminfo points at ${sw}" (c.environment.etc.terminfo.source == "${sw}/share/terminfo")}
-      ${check "polkit's restartTriggers are constant" (
-        map toString c.systemd.services.polkit.restartTriggers == [ sw ]
+      ${check "polkit's triggers are upstream's with system.path replaced" (
+        lib.all
+          (
+            triggers:
+            map toString c.systemd.services.polkit.${triggers}
+            == map (
+              v: if toString v == toString ref.config.system.path then sw else toString v
+            ) ref.config.systemd.services.polkit.${triggers}
+          )
+          [
+            "restartTriggers"
+            "reloadTriggers"
+          ]
       )}
       ${check "Nautilus finds extensions through ${sw}" (
         c.environment.sessionVariables.NAUTILUS_4_EXTENSION_DIR == "${sw}/lib/nautilus/extensions-4"

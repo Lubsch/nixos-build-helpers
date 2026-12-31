@@ -130,8 +130,8 @@
     text = "etcInlineContentMax = 4096;";
   };
 
-  # fixDependencies: the lines mentioning system.path (grep -H 'system\.path\b', sorted bytewise),
-  # in these files. A use that reads system.path at build time would break with
+  # fixDependencies: the lines mentioning system.path in these files, with the setting each is in
+  # (lib/upstream-check.nix). A use that reads system.path at build time would break with
   # /run/current-system/sw, one in e.g. restartTriggers changes behaviour (see docs/design.md).
   # tests/upstream.nix also searches all of nixos/modules for new files.
   systemPathUses = {
@@ -151,8 +151,8 @@
       "nixos/modules/system/activation/top-level.nix"
     ];
     known = [
-      "c9f971379eb21bf89f1ddcd038c97ac2096e71f3a51c647dd48a11a43b7096ae"
-      "213c3476220b9d19c51832a8859a00116483db3f5b87d73db574fc47cd87b522" # 2026-12: polkit's restartTriggers over several lines
+      "275fcb88b3fa6a6cec70269e7d496ce05e794c9d25ee39844b6f07b5fcd0e6d0"
+      "56a380f7111b3fdc34e0c44e2e3eb25e2266718fb046b3ba6a07c559dac94c07" # 2026-12: in polkit's reloadTriggers instead of its restartTriggers
     ];
   };
 }

@@ -23,7 +23,7 @@ let
       ];
     }
     {
-      list = "restart";
+      list = if polkitReloads then "reload" else "restart";
       units = [ "polkit.service" ];
       paths = [ "share/polkit-1" ];
     }
@@ -36,6 +36,11 @@ let
       ];
     }
   ];
+  # As nixpkgs does when system.path changes: newer versions reload polkit, older ones restart it.
+  # (With fixDependencies, the trigger is what modules/system-path.nix put there.)
+  polkitReloads = lib.any (
+    v: toString v == "/run/current-system/sw" || toString v == toString config.system.path
+  ) config.systemd.services.polkit.reloadTriggers or [ ];
   reloadUserDbus = "nixos-build-helpers-reload-user-dbus";
 in
 {
