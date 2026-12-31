@@ -33,10 +33,10 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - run: .github/run-checks.sh ${NIXPKGS:+--override-input nixpkgs "$NIXPKGS"}
+      - run: .github/run-checks.sh ${NIXPKGS:+--nixpkgs "$NIXPKGS"}
         env:
-          SHARD: ${{ matrix.shard }}
-          SHARDS: 6
+          SHARD: ${{ strategy.job-index }}
+          SHARDS: ${{ strategy.job-total }}
           NIXPKGS: ${{ inputs.nixpkgs }}
 
   # Other seeds in every run

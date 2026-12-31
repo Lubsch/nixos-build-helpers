@@ -237,7 +237,7 @@ let
         overlay = false;
         options.fixDependencies = true;
       };
-      # What fixDependencies adds on purpose (tests/vm-packages.nix tests it)
+      # What fixDependencies adds on purpose (tests/fix-dependencies-vm.nix tests it)
       ref = (mk { }).extendModules { modules = [ ../lib/reload-for-packages.nix ]; };
       c = test.config;
       sw = "/run/current-system/sw";
@@ -255,7 +255,7 @@ let
             ${refComponents.${name}.drv} ${drv} || failed=1
         '') (removeAttrs (components c) [ "system-path" ])
       );
-      check = msg: cond: lib.optionalString (!cond) "echo 'FAIL: ${msg}'; failed=1\n";
+      check = msg: cond: lib.optionalString (!cond) "echo ${lib.escapeShellArg "FAIL: ${msg}"}; failed=1\n";
     in
     pkgs.runCommand "test-fix-dependencies" { } ''
       failed=0
@@ -377,8 +377,8 @@ let
     vm = pkgs.callPackage ./vm.nix { overlay = false; };
     vm-overlay = pkgs.callPackage ./vm.nix { overlay = true; };
     vm-reload = pkgs.callPackage ./vm-reload.nix { };
-    vm-packages-dbus = pkgs.callPackage ./vm-packages.nix { implementation = "dbus"; };
-    vm-packages-broker = pkgs.callPackage ./vm-packages.nix { implementation = "broker"; };
+    fix-dependencies-vm-dbus = pkgs.callPackage ./fix-dependencies-vm.nix { implementation = "dbus"; };
+    fix-dependencies-vm-broker = pkgs.callPackage ./fix-dependencies-vm.nix { implementation = "broker"; };
     systemd-boot = pkgs.callPackage ./systemd-boot.nix { };
   };
 

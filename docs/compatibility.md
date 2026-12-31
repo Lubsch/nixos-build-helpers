@@ -51,7 +51,7 @@ cover them. Their guarantee is that the system ends up in the same state, except
 | 3 | `tests.matrix`: every combination on one configuration | `nix run .#generated`: any 96 seeds in a row have every combination, each on another configuration |
 | 4 | `install-info`, `update-mime-database`: must not fall back on real files | the same: must fall back rather than differ |
 | 5 | `fallback`; `upstream` finds unknown code in this flake's nixpkgs | |
-| Switching | `vm`, `vm-overlay`, `vm-reload`, `vm-packages-*`, `systemd-boot` | |
+| Switching | `vm`, `vm-overlay`, `vm-reload`, `fix-dependencies-vm-*`, `systemd-boot` | |
 
 `nix flake check` runs all but `tests.matrix` and most of the random configurations. Random cases
 are chosen by a seed (`TEST_SEED`, `--from`), so a failure can be reproduced, and new seeds test

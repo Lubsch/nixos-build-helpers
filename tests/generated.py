@@ -8,6 +8,7 @@ differences. To look at one: nix build -L .#tests.generated.seed-<n>
 """
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -20,6 +21,15 @@ def build(args: list[str], seed: int) -> tuple[int, bool, str, float]:
     p = subprocess.run(["nix", "build", "--no-link", "-L", f".#tests.generated.seed-{seed}", *args],
                        capture_output=True, text=True, errors="replace")
     return seed, p.returncode == 0, p.stderr, time.monotonic() - t0
+
+
+def annotate(test: str, args: list[str], log: str) -> None:
+    """Like .github/run-checks.sh, for .github/failures.sh."""
+    rev = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    flake = f"github:{os.environ['GITHUB_REPOSITORY']}/{rev}"
+    message = " ".join(["nix build -L", *args, f"{flake}#tests.{test}"]) + "\n\n" + log
+    message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::error title={test}::{message}", flush=True)
 
 
 def main() -> int:
@@ -37,7 +47,10 @@ def main() -> int:
             if not ok:
                 failed.append(seed)
                 lines = [l for l in log.splitlines() if l.startswith((f"test-generated-{seed}>", f"test-generated-{seed}.drv>")) and ", 0 differences" not in l]
-                print("\n".join(lines[-40:] or log.splitlines()[-15:]), flush=True)
+                end = "\n".join(lines[-40:] or log.splitlines()[-15:])
+                print(end, flush=True)
+                if os.environ.get("GITHUB_ACTIONS"):
+                    annotate(f"generated.seed-{seed}", args, end)
     print(f"{a.count} configurations, {len(failed)} failed{': ' + ' '.join(map(str, failed)) if failed else ''}")
     return 1 if failed else 0
 

@@ -11,6 +11,8 @@ nix develop
 cargo test
 nix flake check -L                                       # all checks, including VM tests (~3 min)
 nix build -L .#checks.x86_64-linux.build-env-fuzz        # one of them
+.github/run-checks.sh [--nixpkgs <flake>] <check>...     # some, evaluated one after the other, as in CI
+.github/failures.sh [<run id>]                           # what failed in CI, and how to build it (no login)
 nix run .#generated -- --from 1000 --count 96            # random configurations, new seeds
 nix build -L .#tests.generated.seed-1010                 # one of them, with its log
 ```
@@ -73,7 +75,9 @@ nix run .#bench -- rebuild          # nothing got slower
 
 [`update.yml`](.github/workflows/update.yml) does this every day in CI, for the newest nixpkgs of the
 locked release and for `nixos-unstable`. If everything passes, it opens a pull request with the new
-`flake.lock`, otherwise an issue. It never adds hashes. (`nix flake update` takes nixpkgs from your
+`flake.lock`, otherwise an issue with each failed check, the command
+that builds it with the same nixpkgs, and the end of its log. (In a checkout, build `.#checks.…`
+instead of `github:…#checks.…`, to test a fix.) It never adds hashes. (`nix flake update` takes nixpkgs from your
 flake registry, CI from the channel of the release that's locked.)
 
 Users may be on any release of a supported channel, not only the newest:

@@ -68,7 +68,7 @@ let
   };
 in
 testers.runNixOSTest {
-  name = "nixos-build-helpers-packages-${implementation}";
+  name = "nixos-build-helpers-fix-dependencies-${implementation}";
   nodes.machine = {
     imports = [
       config
@@ -103,8 +103,10 @@ testers.runNixOSTest {
         base[m.name] = m.succeed("readlink -f /run/current-system").strip()
         assert not any(finds(m).values()), finds(m)
         # What fixDependencies is for: a package changes neither /etc nor the units
-        etc = [m.succeed(f"readlink -f {base[m.name]}{s}/etc") for s in ("", "/specialisation/package")]
-        assert (etc[0] == etc[1]) == (m is machine), f"{m.name}: {etc}"
+        etc = [m.succeed(f"readlink -f {base[m.name]}{s}/etc").strip() for s in ("", "/specialisation/package")]
+        assert (etc[0] == etc[1]) == (m is machine), (
+            f"{m.name}: /etc with and without the package:\n" + m.execute(f"diff -r {etc[0]} {etc[1]} 2>&1 | head -n 30")[1]
+        )
         m.succeed(f"{base[m.name]}/specialisation/package/bin/switch-to-configuration test >&2")
         results[m.name] = finds(m)
     print("RESULT", results)

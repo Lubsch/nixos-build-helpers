@@ -86,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # what failed
+      checks: read
       pull-requests: write
       issues: write
     env:
@@ -94,6 +96,9 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       TITLE: A nixpkgs update needs attention
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Pull request
         if: needs.stable.result == 'success'
         run: |
@@ -121,9 +126,12 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             for r in $RESULTS; do echo "| ${r%%=*} | ${r#*=} |"; done
-            printf '\n%s\n\n' "The failed checks are in $RUN_URL. What to do: CONTRIBUTING.md, \"Updating nixpkgs\"."
-            printf '%s\n%s\n%s\n' '```' "$REPORT" '```'
-          } > body.md
+            printf '\n%s\n\n' "What to do: CONTRIBUTING.md, \"Updating nixpkgs\"."
+            printf '%s\n%s\n%s\n\n' '```' "$REPORT" '```'
+            .github/failures.sh "$GITHUB_RUN_ID" || echo "The failed checks are in $RUN_URL."
+          } > full.md
+          # An issue holds 65536 characters
+          head -c 60000 full.md | iconv -c -f utf-8 -t utf-8 > body.md
           if [[ -n $number ]]; then
             gh issue edit "$number" --body-file body.md
           else
